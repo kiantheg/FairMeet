@@ -7,21 +7,27 @@ from planner import MeetingArea, Rider, RiderTiming, plan_meetup
 from routing import Connection, Timetable
 from service_time import clock_time
 from station_access import DoorLink
+from street_walking import StreetWalk
 
 
 def print_directions(
     trip: RiderTiming, area: MeetingArea, platform_names: dict[str, str] | None = None,
+    walking_path: StreetWalk | None = None,
 ) -> None:
     journey = trip.journey
     names = platform_names or {}
     print(f"\n{trip.name}'s directions to {area.meeting_point}")
+    if walking_path:
+        print(f"  Walk {walking_path.minutes} min | {' → '.join(walking_path.nodes)}")
     if not journey.legs:
-        print(f"  Walk directly to the meeting point ({trip.travel_minutes} min).")
+        if walking_path is None:
+            print(f"  Walk directly to the meeting point ({trip.travel_minutes} min).")
         return
     if journey.entrance:
         entry = journey.entrance
-        print(f"  Walk {entry.street_minutes} min to {entry.door}, then "
-              f"{entry.station_minutes} min inside to {names.get(entry.platform, entry.platform)}.")
+        if walking_path is None:
+            print(f"  Walk {entry.street_minutes} min to {entry.door}.")
+        print(f"  Allow {entry.station_minutes} min inside to {names.get(entry.platform, entry.platform)}.")
     for train, legs in groupby(journey.legs, key=lambda leg: leg.trip_id):
         run = list(legs)
         first, last = run[0], run[-1]
