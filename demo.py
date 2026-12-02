@@ -1,7 +1,11 @@
 """Run `python3 demo.py` for the three-friend meetup on an invented timetable."""
 
-from planner import MeetingArea, Rider, plan_meetup
+import argparse
+from itertools import groupby
+
+from planner import MeetingArea, Rider, RiderTiming, plan_meetup
 from routing import Connection, Timetable
+from station_access import DoorLink
 
 
 def clock_time(service_minute: int) -> str:
@@ -9,33 +13,68 @@ def clock_time(service_minute: int) -> str:
     return f"{hour % 12 or 12}:{minute:02d} {'PM' if hour % 24 >= 12 else 'AM'}"
 
 
+def print_directions(trip: RiderTiming, area: MeetingArea) -> None:
+    journey = trip.journey
+    print(f"\n{trip.name}'s directions to {area.meeting_point}")
+    if not journey.legs:
+        print(f"  Walk directly to the meeting point ({trip.travel_minutes} min).")
+        return
+    if journey.entrance:
+        entry = journey.entrance
+        print(f"  Walk {entry.street_minutes} min to {entry.door}, then "
+              f"{entry.station_minutes} min inside to {entry.platform}.")
+    for train, legs in groupby(journey.legs, key=lambda leg: leg.trip_id):
+        run = list(legs)
+        first, last = run[0], run[-1]
+        print(f"  Board {train} at {first.from_stop} at {clock_time(first.departs)}. "
+              f"Get off at {last.to_stop} at {clock_time(last.arrives)}.")
+    if journey.exit:
+        exit_walk = journey.exit
+        print(f"  From {exit_walk.platform}, walk {exit_walk.station_minutes} min inside "
+              f"to {exit_walk.door}, then {exit_walk.street_minutes} min to {area.meeting_point}.")
+
+
 def main() -> None:
     six = 18 * 60
     meet_by = six + 30
-    # Train IDs and stops are invented. All times refer to one NYC service day.
+    # Doors, platforms, links and times are invented for this example.
     timetable = Timetable([
-        Connection("A1", "A", "Junction", six + 4, six + 8),
-        Connection("B1", "Junction", "Union", six + 9, six + 20),
-        Connection("B2", "Junction", "Union", six + 10, six + 26),
-        Connection("A2", "A", "Essex", six + 2, six + 25),
-        Connection("L1", "L", "Union", six + 5, six + 24),
-        Connection("L2", "L", "Essex", six + 2, six + 26),
-        Connection("J1", "J", "Union", six + 1, six + 25),
-        Connection("J2", "J", "Essex", six - 3, six + 19),
+        Connection("A1", "A northbound", "Junction", six + 4, six + 8),
+        Connection("B1", "Junction", "Union platform", six + 9, six + 20),
+        Connection("B2", "Junction", "Union platform", six + 10, six + 26),
+        Connection("A2", "A northbound", "Essex platform", six + 2, six + 25),
+        Connection("A3", "A southbound", "Depot", six + 7, six + 17),
+        Connection("L1", "L", "Union platform", six + 5, six + 24),
+        Connection("L2", "L", "Essex platform", six + 2, six + 26),
+        Connection("J1", "J", "Union platform", six + 1, six + 25),
+        Connection("J2", "J", "Essex platform", six - 3, six + 19),
+    ], door_links=[
+        DoorLink("A east stairs", "A southbound", entry_minutes=1),
+        DoorLink("A west stairs", "A northbound", entry_minutes=1),
+        DoorLink("J stairs", "J", entry_minutes=1),
+        DoorLink("L stairs", "L", entry_minutes=1),
+        DoorLink("Union north stairs", "Union platform", exit_minutes=7),
+        DoorLink("Union south stairs", "Union platform", exit_minutes=2),
+        DoorLink("Market stairs", "Essex platform", exit_minutes=1),
     ])
     riders = [
-        Rider("Maya", {"A": 4}),
-        Rider("Luis", {"J": 1, "L": 3}),
-        Rider("Jo", {"J": 5}, direct_walks={"Essex Market": 18}),
+        Rider("Maya", {"A east stairs": 1, "A west stairs": 3}),
+        Rider("Luis", {"J stairs": 0, "L stairs": 2}),
+        Rider("Jo", {"J stairs": 4}, direct_walks={"Essex Market": 18}),
     ]
     areas = [
-        MeetingArea("Essex Market", "Outside 88 Essex Street", {"Essex": 3}),
-        MeetingArea("Union Square", "George Washington statue", {"Union": 4}),
+        MeetingArea("Essex Market", "Outside 88 Essex Street", {"Market stairs": 2}),
+        MeetingArea("Union Square", "George Washington statue",
+                    {"Union north stairs": 1, "Union south stairs": 2}),
     ]
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--rider", choices=[r.name for r in riders],
+                        help="also show this rider's personal door and platform directions")
+    args = parser.parse_args()
     results = plan_meetup(timetable, riders, areas, meet_by=meet_by)
 
     print(f"Meet by {clock_time(meet_by)} NYC time | Scheduled estimate")
-    print("Demo uses invented subway schedules and walking times.")
+    print("Demo uses invented trains, station layouts, and walking times.")
     if not results:
         print("No area has an on-time route for everyone.")
         return
@@ -65,6 +104,9 @@ def main() -> None:
                 for trip in result.trips
             )
             print(f"Change from {first.area.name} | {changes}")
+        if args.rider:
+            rider_trip = next(trip for trip in result.trips if trip.name == args.rider)
+            print_directions(rider_trip, result.area)
 
 
 if __name__ == "__main__":

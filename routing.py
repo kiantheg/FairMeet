@@ -3,6 +3,8 @@
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from station_access import DoorLink, DoorWalk, StationAccess
+
 
 @dataclass(frozen=True)
 class Leg:
@@ -70,30 +72,61 @@ class Journey:
     leave_at: int
     arrive_at: int
     legs: tuple[Connection, ...]
+    entrance: DoorWalk | None = None
+    exit: DoorWalk | None = None
+
+
+@dataclass(frozen=True)
+class _Boarding:
+    """The journey so far, at the platform where the rider can board."""
+    leave_at: int
+    walked: int
+    previous: "_Ride | None"
+
+    @property
+    def priority(self) -> tuple[int, int]:
+        return self.leave_at, -self.walked
 
 
 @dataclass(frozen=True)
 class _Ride:
-    """Link to the preceding ride so we only reconstruct the winning journey."""
-
     connection: Connection
-    leave_at: int
-    previous: "_Ride | None"
+    boarding: _Boarding
 
 
 class Timetable:
-    """One service day's train runs, with a fixed platform transfer time."""
+    """One service day's trains, station doors, and directed platform transfers."""
 
-    def __init__(self, connections: Iterable[Connection], *, transfer_minutes: int = 2) -> None:
+    def __init__(
+        self,
+        connections: Iterable[Connection],
+        *,
+        transfer_minutes: int = 2,
+        door_links: Iterable[DoorLink] = (),
+        platform_transfers: dict[tuple[str, str], int] | None = None,
+    ) -> None:
         if transfer_minutes < 0:
             raise ValueError("Transfer time must be nonnegative.")
         self._transfer_minutes = transfer_minutes
+        transfer_destinations: dict[str, list[tuple[str, int]]] = {}
+        for (source, target), minutes in (platform_transfers or {}).items():
+            if minutes < 0 or source == target:
+                raise ValueError("An inter-platform walk needs two distinct platforms and nonnegative minutes.")
+            transfer_destinations.setdefault(source, []).append((target, minutes))
+
         events = []
+        platforms = set()
         for connection in connections:
-            events.append((connection.departs, True, connection))
-            events.append((connection.arrives + transfer_minutes, False, connection))
+            platforms.update((connection.from_stop, connection.to_stop))
+            # A departure has no transfer destination. Every other event makes
+            # this ride available to someone boarding at the indicated platform.
+            events.append((connection.departs, connection, None))
+            events.append((connection.arrives + transfer_minutes, connection, connection.to_stop))
+            for platform, minutes in transfer_destinations.get(connection.to_stop, ()):
+                events.append((connection.arrives + minutes, connection, platform))
         # A completed transfer at 6:10 is usable by a train departing at 6:10.
-        self._events = sorted(events, key=lambda event: (event[0], event[1]))
+        self._events = sorted(events, key=lambda event: (event[0], event[2] is None))
+        self._station_access = StationAccess(door_links, platforms)
 
     def arrive_by(
         self,
@@ -103,59 +136,65 @@ class Timetable:
         exit_walks: dict[str, int],
         direct_walk_minutes: int | None = None,
     ) -> Journey | None:
-        """Maximize departure time, then minimize actual arrival at the meeting point.
+        """Prefer latest departure, then earliest actual arrival, then least walking.
 
-        Access walks reach boarding platforms. Exit walks reach the same public
-        meeting point from alighting platforms. Omit an unavailable walk.
+        At a named door, the supplied walking time covers the street portion.
+        A platform key supplies the full endpoint walk directly. Inter-platform
+        transfer times cover the whole walk; the same-platform buffer is waiting.
         """
-        walks = [*access_walks.values(), *exit_walks.values()]
+        access_times, entrances = self._station_access.entrances(access_walks)
+        exit_times, exits = self._station_access.exits(exit_walks)
         best_score = None
         best_ride = None
         if direct_walk_minutes is not None:
-            walks.append(direct_walk_minutes)
-            best_score = (meet_by - direct_walk_minutes, -meet_by)
-        if any(minutes < 0 for minutes in walks):
-            raise ValueError("Walking times must be nonnegative.")
+            if direct_walk_minutes < 0:
+                raise ValueError("Walking times must be nonnegative.")
+            best_score = (meet_by - direct_walk_minutes, -meet_by, -direct_walk_minutes)
 
-        pending: dict[Connection, _Ride] = {}
-        ready_at_stop: dict[str, _Ride] = {}
+        reached: dict[Connection, _Ride] = {}
+        ready_at_stop: dict[str, _Boarding] = {}
         onboard: dict[str, _Ride | None] = {}
-        for time, is_departure, connection in self._events:
+        for time, connection, transfer_platform in self._events:
             if time > meet_by:
                 break
-            if not is_departure:
-                ride = pending.pop(connection, None)
-                current = ready_at_stop.get(connection.to_stop)
-                if ride and (current is None or ride.leave_at > current.leave_at):
-                    ready_at_stop[connection.to_stop] = ride
+            if transfer_platform is not None:
+                ride = reached.get(connection)
+                if ride is None:
+                    continue
+                walk = 0 if transfer_platform == connection.to_stop else time - connection.arrives
+                ready = _Boarding(ride.boarding.leave_at, ride.boarding.walked + walk, ride)
+                current = ready_at_stop.get(transfer_platform)
+                if current is None or ready.priority > current.priority:
+                    ready_at_stop[transfer_platform] = ready
                 continue
 
             # All boarding choices take this exact train. The one that lets
             # the rider leave home latest can reach every subsequent connection.
             options = []
-            access = access_walks.get(connection.from_stop)
+            access = access_times.get(connection.from_stop)
             if access is not None:
-                options.append(_Ride(connection, time - access, None))
+                options.append(_Boarding(time - access, access, None))
             through = onboard.get(connection.trip_id)
             if (
                 through
                 and through.connection.to_stop == connection.from_stop
                 and can_continue(through.connection, connection, self._transfer_minutes)
             ):
-                options.append(_Ride(connection, through.leave_at, through))
+                options.append(_Boarding(through.boarding.leave_at, through.boarding.walked, through))
             transfer = ready_at_stop.get(connection.from_stop)
             if transfer:
-                options.append(_Ride(connection, transfer.leave_at, transfer))
-            ride = max(options, key=lambda option: option.leave_at, default=None)
-            onboard[connection.trip_id] = ride
-            if ride is None:
+                options.append(transfer)
+            boarding = max(options, key=lambda option: option.priority, default=None)
+            if boarding is None:
+                onboard[connection.trip_id] = None
                 continue
-            pending[connection] = ride
+            ride = _Ride(connection, boarding)
+            reached[connection] = onboard[connection.trip_id] = ride
 
-            final_walk = exit_walks.get(connection.to_stop)
+            final_walk = exit_times.get(connection.to_stop)
             if final_walk is not None:
                 arrival = connection.arrives + final_walk
-                score = (ride.leave_at, -arrival)
+                score = (boarding.leave_at, -arrival, -(boarding.walked + final_walk))
                 if arrival <= meet_by and (best_score is None or score > best_score):
                     best_score, best_ride = score, ride
 
@@ -164,6 +203,9 @@ class Timetable:
         legs = []
         while best_ride is not None:
             legs.append(best_ride.connection)
-            best_ride = best_ride.previous
-        leave_at, negative_arrival = best_score
-        return Journey(leave_at, -negative_arrival, tuple(reversed(legs)))
+            best_ride = best_ride.boarding.previous
+        legs.reverse()
+        leave_at, negative_arrival, _ = best_score
+        entrance = entrances.get(legs[0].from_stop) if legs else None
+        exit_walk = exits.get(legs[-1].to_stop) if legs else None
+        return Journey(leave_at, -negative_arrival, tuple(legs), entrance, exit_walk)

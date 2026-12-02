@@ -9,16 +9,20 @@ from routing import Journey, Timetable
 
 @dataclass(frozen=True)
 class Rider:
+    """Access walks reach street doors or go all the way to a named platform."""
+
     name: str
-    access_walks: dict[str, int]  # Platform -> minutes from this rider's origin.
+    access_walks: dict[str, int]
     direct_walks: dict[str, int] = field(default_factory=dict)  # Area -> minutes.
 
 
 @dataclass(frozen=True)
 class MeetingArea:
+    """Walks from street exits or named platforms all end at this public meeting point."""
+
     name: str
     meeting_point: str
-    exit_walks: dict[str, int]  # Platform -> minutes to this one meeting point.
+    exit_walks: dict[str, int]
 
 
 @dataclass(frozen=True)

@@ -2,6 +2,7 @@ import unittest
 
 from planner import MeetingArea, Rider, plan_meetup
 from routing import Connection, Timetable
+from station_access import DoorLink
 
 
 class MeetupTimingTest(unittest.TestCase):
@@ -54,6 +55,34 @@ class MeetupTimingTest(unittest.TestCase):
         result = plan_meetup(timetable, riders, self.areas, meet_by=self.meet_by)
         # Park's longest commitment is 40. Market sets the cutoff at 32 + 5.
         self.assertEqual([option.area.name for option in result], ["Market"])
+
+    def test_a_door_to_the_correct_platform_can_change_the_recommendation(self):
+        six = 18 * 60
+        trains = [
+            Connection("north train", "North platform", "P", six + 7, six + 25),
+            Connection("south train", "South platform", "Elsewhere", six + 7, six + 20),
+        ]
+        doors = [
+            DoorLink("East stairs", "South platform", entry_minutes=2),
+            DoorLink("West stairs", "North platform", entry_minutes=2),
+        ]
+        self.riders[0] = Rider("Maya", {"East stairs": 1, "West stairs": 14}, {"Market": 32})
+
+        # The train for Park boards on the north platform. Via West, Maya must
+        # leave at 5:51, a 39-minute commitment outside the 37-minute cutoff.
+        options = plan_meetup(Timetable(trains, door_links=doors), self.riders,
+                              self.areas, meet_by=self.meet_by)
+        self.assertEqual([r.area.name for r in options], ["Market"])
+
+        # Add a real passage in this fixture. The same train is now reachable
+        # via East at 6:04, for 26 minutes of commitment.
+        doors.append(DoorLink("East stairs", "North platform", entry_minutes=2))
+        options = plan_meetup(Timetable(trains, door_links=doors), self.riders,
+                              self.areas, meet_by=self.meet_by)
+        self.assertEqual([r.area.name for r in options], ["Park", "Market"])
+        maya = options[0].trips[0]
+        self.assertEqual((maya.journey.entrance.door, maya.commitment_minutes),
+                         ("East stairs", 26))
 
     def test_exclude_an_area_if_one_person_cannot_reach_it(self):
         self.riders[2] = Rider("Jo", {}, {"Market": 18})
