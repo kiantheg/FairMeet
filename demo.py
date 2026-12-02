@@ -5,12 +5,8 @@ from itertools import groupby
 
 from planner import MeetingArea, Rider, RiderTiming, plan_meetup
 from routing import Connection, Timetable
+from service_time import clock_time
 from station_access import DoorLink
-
-
-def clock_time(service_minute: int) -> str:
-    hour, minute = divmod(service_minute, 60)
-    return f"{hour % 12 or 12}:{minute:02d} {'PM' if hour % 24 >= 12 else 'AM'}"
 
 
 def print_directions(trip: RiderTiming, area: MeetingArea) -> None:

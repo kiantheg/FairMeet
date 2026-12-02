@@ -1,8 +1,10 @@
 """Compare curated meetup areas using each friend's minutes from leaving to dinner."""
 
+from service_time import Minutes
+
 
 def rank_areas(
-    commitments_by_area: dict[str, tuple[int, ...]],
+    commitments_by_area: dict[str, tuple[Minutes, ...]],
     *,
     window_minutes: int = 5,
     target_gap_minutes: int = 15,
@@ -19,7 +21,7 @@ def rank_areas(
     cutoff = benchmark + window_minutes
     shortlist = [area for area, longest in longest_by_area.items() if longest <= cutoff]
 
-    def commitment_gap(area: str) -> int:
+    def commitment_gap(area: str) -> Minutes:
         times = commitments_by_area[area]
         return max(times) - min(times)
 

@@ -1,8 +1,9 @@
-"""Scheduled routing. All times in a query use the same integer-minute clock."""
+"""Scheduled routing. All times in a query use minutes on the same service-day clock."""
 
 from collections.abc import Iterable
 from dataclasses import dataclass
 
+from service_time import Minutes
 from station_access import DoorLink, DoorWalk, StationAccess
 
 
@@ -20,8 +21,10 @@ class Connection:
     trip_id: str
     from_stop: str
     to_stop: str
-    departs: int
-    arrives: int
+    departs: Minutes
+    arrives: Minutes
+    can_board: bool = True
+    can_alight: bool = True
 
     def __post_init__(self) -> None:
         if self.arrives <= self.departs:
@@ -69,8 +72,8 @@ def route_via_junction(
 class Journey:
     """Door-to-meeting-point journey. An empty tuple of legs means walk all the way."""
 
-    leave_at: int
-    arrive_at: int
+    leave_at: Minutes
+    arrive_at: Minutes
     legs: tuple[Connection, ...]
     entrance: DoorWalk | None = None
     exit: DoorWalk | None = None
@@ -79,12 +82,12 @@ class Journey:
 @dataclass(frozen=True)
 class _Boarding:
     """The journey so far, at the platform where the rider can board."""
-    leave_at: int
-    walked: int
+    leave_at: Minutes
+    walked: Minutes
     previous: "_Ride | None"
 
     @property
-    def priority(self) -> tuple[int, int]:
+    def priority(self) -> tuple[Minutes, Minutes]:
         return self.leave_at, -self.walked
 
 
@@ -121,6 +124,8 @@ class Timetable:
             # A departure has no transfer destination. Every other event makes
             # this ride available to someone boarding at the indicated platform.
             events.append((connection.departs, connection, None))
+            if not connection.can_alight:
+                continue
             events.append((connection.arrives + transfer_minutes, connection, connection.to_stop))
             for platform, minutes in transfer_destinations.get(connection.to_stop, ()):
                 events.append((connection.arrives + minutes, connection, platform))
@@ -131,7 +136,7 @@ class Timetable:
     def arrive_by(
         self,
         *,
-        meet_by: int,
+        meet_by: Minutes,
         access_walks: dict[str, int],
         exit_walks: dict[str, int],
         direct_walk_minutes: int | None = None,
@@ -172,7 +177,7 @@ class Timetable:
             # the rider leave home latest can reach every subsequent connection.
             options = []
             access = access_times.get(connection.from_stop)
-            if access is not None:
+            if connection.can_board and access is not None:
                 options.append(_Boarding(time - access, access, None))
             through = onboard.get(connection.trip_id)
             if (
@@ -182,7 +187,7 @@ class Timetable:
             ):
                 options.append(_Boarding(through.boarding.leave_at, through.boarding.walked, through))
             transfer = ready_at_stop.get(connection.from_stop)
-            if transfer:
+            if connection.can_board and transfer:
                 options.append(transfer)
             boarding = max(options, key=lambda option: option.priority, default=None)
             if boarding is None:
@@ -192,7 +197,7 @@ class Timetable:
             reached[connection] = onboard[connection.trip_id] = ride
 
             final_walk = exit_times.get(connection.to_stop)
-            if final_walk is not None:
+            if connection.can_alight and final_walk is not None:
                 arrival = connection.arrives + final_walk
                 score = (boarding.leave_at, -arrival, -(boarding.walked + final_walk))
                 if arrival <= meet_by and (best_score is None or score > best_score):

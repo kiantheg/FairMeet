@@ -5,6 +5,7 @@ from dataclasses import dataclass, field
 
 from ranking import rank_areas
 from routing import Journey, Timetable
+from service_time import Minutes
 
 
 @dataclass(frozen=True)
@@ -29,18 +30,18 @@ class MeetingArea:
 class RiderTiming:
     name: str
     journey: Journey
-    meet_by: int
+    meet_by: Minutes
 
     @property
-    def travel_minutes(self) -> int:
+    def travel_minutes(self) -> Minutes:
         return self.journey.arrive_at - self.journey.leave_at
 
     @property
-    def early_minutes(self) -> int:
+    def early_minutes(self) -> Minutes:
         return self.meet_by - self.journey.arrive_at
 
     @property
-    def commitment_minutes(self) -> int:
+    def commitment_minutes(self) -> Minutes:
         return self.meet_by - self.journey.leave_at
 
 
@@ -51,15 +52,15 @@ class AreaResult:
     target_gap_minutes: int
 
     @property
-    def commitments(self) -> tuple[int, ...]:
+    def commitments(self) -> tuple[Minutes, ...]:
         return tuple(trip.commitment_minutes for trip in self.trips)
 
     @property
-    def longest_commitment(self) -> int:
+    def longest_commitment(self) -> Minutes:
         return max(self.commitments)
 
     @property
-    def gap_minutes(self) -> int:
+    def gap_minutes(self) -> Minutes:
         times = self.commitments
         return max(times) - min(times)
 
@@ -73,7 +74,7 @@ def plan_meetup(
     riders: Sequence[Rider],
     areas: Sequence[MeetingArea],
     *,
-    meet_by: int,
+    meet_by: Minutes,
     window_minutes: int = 5,
     target_gap_minutes: int = 15,
 ) -> list[AreaResult]:
