@@ -1,0 +1,29 @@
+"""Compare curated meetup areas using each friend's minutes from leaving to dinner."""
+
+
+def rank_areas(
+    commitments_by_area: dict[str, tuple[int, ...]],
+    *,
+    window_minutes: int = 5,
+    target_gap_minutes: int = 15,
+) -> list[str]:
+    """Shortlist by the longest commitment, then rank by the gap between friends."""
+    if not commitments_by_area:
+        return []
+
+    longest_by_area = {}
+    for area, times in commitments_by_area.items():
+        longest_by_area[area] = max(times)
+
+    benchmark = min(longest_by_area.values())
+    cutoff = benchmark + window_minutes
+    shortlist = [area for area, longest in longest_by_area.items() if longest <= cutoff]
+
+    def commitment_gap(area: str) -> int:
+        times = commitments_by_area[area]
+        return max(times) - min(times)
+
+    ranked = sorted(shortlist, key=commitment_gap)
+    if ranked and commitment_gap(ranked[0]) > target_gap_minutes:
+        return ranked[:1]
+    return ranked[:3]
