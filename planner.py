@@ -1,0 +1,103 @@
+"""Compare scheduled door-to-meeting-point journeys for one group."""
+
+from collections.abc import Sequence
+from dataclasses import dataclass, field
+
+from ranking import rank_areas
+from routing import Journey, Timetable
+
+
+@dataclass(frozen=True)
+class Rider:
+    name: str
+    access_walks: dict[str, int]  # Platform -> minutes from this rider's origin.
+    direct_walks: dict[str, int] = field(default_factory=dict)  # Area -> minutes.
+
+
+@dataclass(frozen=True)
+class MeetingArea:
+    name: str
+    meeting_point: str
+    exit_walks: dict[str, int]  # Platform -> minutes to this one meeting point.
+
+
+@dataclass(frozen=True)
+class RiderTiming:
+    name: str
+    journey: Journey
+    meet_by: int
+
+    @property
+    def travel_minutes(self) -> int:
+        return self.journey.arrive_at - self.journey.leave_at
+
+    @property
+    def early_minutes(self) -> int:
+        return self.meet_by - self.journey.arrive_at
+
+    @property
+    def commitment_minutes(self) -> int:
+        return self.meet_by - self.journey.leave_at
+
+
+@dataclass(frozen=True)
+class AreaResult:
+    area: MeetingArea
+    trips: tuple[RiderTiming, ...]
+    target_gap_minutes: int
+
+    @property
+    def commitments(self) -> tuple[int, ...]:
+        return tuple(trip.commitment_minutes for trip in self.trips)
+
+    @property
+    def longest_commitment(self) -> int:
+        return max(self.commitments)
+
+    @property
+    def gap_minutes(self) -> int:
+        times = self.commitments
+        return max(times) - min(times)
+
+    @property
+    def meets_target(self) -> bool:
+        return self.gap_minutes <= self.target_gap_minutes
+
+
+def plan_meetup(
+    timetable: Timetable,
+    riders: Sequence[Rider],
+    areas: Sequence[MeetingArea],
+    *,
+    meet_by: int,
+    window_minutes: int = 5,
+    target_gap_minutes: int = 15,
+) -> list[AreaResult]:
+    """Route each rider to each curated area, then rank the areas everyone can reach."""
+    if not riders:
+        raise ValueError("A meetup needs at least one rider.")
+    if len({area.name for area in areas}) != len(areas):
+        raise ValueError("Each curated area must have a unique name.")
+
+    reachable = {}
+    for area in areas:
+        trips = []
+        for rider in riders:
+            journey = timetable.arrive_by(
+                meet_by=meet_by,
+                access_walks=rider.access_walks,
+                exit_walks=area.exit_walks,
+                direct_walk_minutes=rider.direct_walks.get(area.name),
+            )
+            if journey is None:
+                break
+            trips.append(RiderTiming(rider.name, journey, meet_by))
+        if len(trips) == len(riders):
+            reachable[area.name] = AreaResult(area, tuple(trips), target_gap_minutes)
+
+    ranked = rank_areas(
+        {name: result.commitments for name, result in reachable.items()},
+        window_minutes=window_minutes,
+        target_gap_minutes=target_gap_minutes,
+    )
+    return [reachable[name] for name in ranked]

@@ -23,7 +23,7 @@ def rank_areas(
         times = commitments_by_area[area]
         return max(times) - min(times)
 
-    ranked = sorted(shortlist, key=commitment_gap)
+    ranked = sorted(shortlist, key=lambda area: (commitment_gap(area), longest_by_area[area]))
     if ranked and commitment_gap(ranked[0]) > target_gap_minutes:
         return ranked[:1]
     return ranked[:3]

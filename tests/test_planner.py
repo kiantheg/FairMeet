@@ -1,0 +1,71 @@
+import unittest
+
+from planner import MeetingArea, Rider, plan_meetup
+from routing import Connection, Timetable
+
+
+class MeetupTimingTest(unittest.TestCase):
+    meet_by = 18 * 60 + 30
+
+    def setUp(self):
+        self.riders = [
+            Rider("Maya", {"M": 2}, {"Market": 32}),
+            Rider("Luis", {}, {"Park": 28, "Market": 31}),
+            Rider("Jo", {}, {"Park": 34, "Market": 18}),
+        ]
+        self.areas = [
+            MeetingArea("Park", "Park gate", {"P": 2}),
+            MeetingArea("Market", "Market entrance", {}),
+        ]
+
+    def plan(self, minutes_late=0):
+        timetable = Timetable([
+            Connection("early", "M", "P", 17 * 60 + 50, 18 * 60 + 18),
+            Connection("usual", "M", "P", 18 * 60 + 2, 18 * 60 + 26 + minutes_late),
+        ])
+        return plan_meetup(timetable, self.riders, self.areas, meet_by=self.meet_by)
+
+    def test_compares_full_commitments_to_the_same_meeting_point(self):
+        park, market = self.plan()
+        self.assertEqual([park.area.name, market.area.name], ["Park", "Market"])
+        maya, luis, jo = park.trips
+        self.assertEqual([trip.name for trip in park.trips], ["Maya", "Luis", "Jo"])
+        self.assertEqual((maya.journey.leave_at, maya.journey.arrive_at), (1080, 1108))
+        self.assertEqual((maya.travel_minutes, maya.early_minutes, maya.commitment_minutes),
+                         (28, 2, 30))
+        self.assertEqual((luis.commitment_minutes, jo.commitment_minutes), (28, 34))
+        self.assertEqual((park.longest_commitment, park.gap_minutes, park.meets_target),
+                         (34, 6, True))
+        self.assertEqual((market.longest_commitment, market.gap_minutes), (32, 14))
+
+    def test_three_minutes_later_at_the_platform_changes_the_recommendation(self):
+        # Usual train now reaches P at 6:29; the two-minute final walk misses dinner.
+        result = self.plan(minutes_late=3)
+        self.assertEqual([option.area.name for option in result], ["Market"])
+
+    def test_early_wait_counts_even_if_every_park_journey_takes_25_minutes(self):
+        # Maya leaves at 5:50 and reaches the gate at 6:15. Dinner is at 6:30.
+        timetable = Timetable([Connection("early", "M", "P", 17 * 60 + 50, 18 * 60 + 13)])
+        riders = [
+            Rider("Maya", {"M": 0}, {"Market": 30}),
+            Rider("Luis", {}, {"Park": 25, "Market": 30}),
+            Rider("Jo", {}, {"Park": 25, "Market": 32}),
+        ]
+        result = plan_meetup(timetable, riders, self.areas, meet_by=self.meet_by)
+        # Park's longest commitment is 40. Market sets the cutoff at 32 + 5.
+        self.assertEqual([option.area.name for option in result], ["Market"])
+
+    def test_exclude_an_area_if_one_person_cannot_reach_it(self):
+        self.riders[2] = Rider("Jo", {}, {"Market": 18})
+        self.assertEqual([r.area.name for r in self.plan()], ["Market"])
+        self.riders[2] = Rider("Jo", {})
+        self.assertEqual(self.plan(), [])
+
+    def test_fallback_reports_who_has_the_longest_commitment(self):
+        self.riders[2] = Rider("Jo", {}, {"Park": 48, "Market": 54})
+        (park,) = self.plan()
+        self.assertFalse(park.meets_target)
+        self.assertEqual((park.area.name, park.longest_commitment, park.gap_minutes),
+                         ("Park", 48, 20))
+        self.assertEqual([t.name for t in park.trips
+                          if t.commitment_minutes == park.longest_commitment], ["Jo"])
