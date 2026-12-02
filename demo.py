@@ -9,8 +9,11 @@ from service_time import clock_time
 from station_access import DoorLink
 
 
-def print_directions(trip: RiderTiming, area: MeetingArea) -> None:
+def print_directions(
+    trip: RiderTiming, area: MeetingArea, platform_names: dict[str, str] | None = None,
+) -> None:
     journey = trip.journey
+    names = platform_names or {}
     print(f"\n{trip.name}'s directions to {area.meeting_point}")
     if not journey.legs:
         print(f"  Walk directly to the meeting point ({trip.travel_minutes} min).")
@@ -18,15 +21,17 @@ def print_directions(trip: RiderTiming, area: MeetingArea) -> None:
     if journey.entrance:
         entry = journey.entrance
         print(f"  Walk {entry.street_minutes} min to {entry.door}, then "
-              f"{entry.station_minutes} min inside to {entry.platform}.")
+              f"{entry.station_minutes} min inside to {names.get(entry.platform, entry.platform)}.")
     for train, legs in groupby(journey.legs, key=lambda leg: leg.trip_id):
         run = list(legs)
         first, last = run[0], run[-1]
-        print(f"  Board {train} at {first.from_stop} at {clock_time(first.departs)}. "
-              f"Get off at {last.to_stop} at {clock_time(last.arrives)}.")
+        print(f"  Board {train} at {names.get(first.from_stop, first.from_stop)} "
+              f"at {clock_time(first.departs)}. Get off at {names.get(last.to_stop, last.to_stop)} "
+              f"at {clock_time(last.arrives)}.")
     if journey.exit:
         exit_walk = journey.exit
-        print(f"  From {exit_walk.platform}, walk {exit_walk.station_minutes} min inside "
+        print(f"  From {names.get(exit_walk.platform, exit_walk.platform)}, "
+              f"walk {exit_walk.station_minutes} min inside "
               f"to {exit_walk.door}, then {exit_walk.street_minutes} min to {area.meeting_point}.")
 
 

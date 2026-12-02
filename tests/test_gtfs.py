@@ -5,7 +5,7 @@ from fractions import Fraction
 from pathlib import Path
 from zipfile import ZipFile
 
-from gtfs import load_connections
+from gtfs import load_connections, load_route_connections
 from routing import Connection, Timetable
 
 
@@ -48,11 +48,38 @@ class SubwayFeedTest(unittest.TestCase):
                 f"{trip},A,18:00:00,18:00:00,1,,\n{trip},B,18:05:00,18:05:00,2,,\n"
             )
 
-    def load(self):
+    def write_feed(self):
         with ZipFile(self.path, "w") as feed:
             for name, data in self.tables.items():
                 feed.writestr(name, data)
+
+    def load(self):
+        self.write_feed()
         return load_connections(self.path, service_date=self.wednesday, route_id="6", direction_id=1)
+
+    def test_multiple_routes_and_directions_keep_only_active_scheduled_runs(self):
+        self.tables["trips.txt"] += "6X,extra,express-up,0\n7,weekday,flushing,1\n"
+        for trip in ["express-up", "flushing"]:
+            self.tables["stop_times.txt"] += (
+                f"{trip},B,20:00:00,20:00:00,1,,\n{trip},A,20:04:00,20:04:00,2,,\n"
+            )
+        self.write_feed()
+        legs = load_route_connections(self.path, service_date=self.wednesday, route_ids=("6", "6X"))
+        self.assertCountEqual([leg.trip_id for leg in legs],
+                              ["regular", "regular", "extra-run", "wrong-way", "express", "express-up"])
+        self.assertIn(Connection("express-up", "B", "A", 1200, 1204), legs)
+        self.assertEqual(legs, load_route_connections(
+            self.path, service_date=self.wednesday, route_ids=("6X", "6", "6X")))
+        south = load_route_connections(self.path, service_date=self.wednesday,
+                                      route_ids=("6", "6X"), direction_id=1)
+        self.assertCountEqual([leg.trip_id for leg in south], ["regular", "regular", "extra-run", "express"])
+
+    def test_single_direction_api_still_requires_a_valid_direction(self):
+        self.write_feed()
+        for direction in (None, 2):
+            with self.subTest(direction=direction), self.assertRaisesRegex(ValueError, "direction_id"):
+                load_connections(self.path, service_date=self.wednesday, route_id="6",
+                                 direction_id=direction)
 
     def test_service_selection_numeric_stop_order_dwell_and_midnight(self):
         legs = self.load()

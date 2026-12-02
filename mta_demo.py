@@ -1,23 +1,21 @@
 """Check a scheduled downtown 6 journey and a direct walk to Madison Square Park."""
 
 import argparse
-from datetime import date, time
-from fractions import Fraction
+from datetime import date
 from pathlib import Path
 from zipfile import BadZipFile
 
 from gtfs import load_connections
-from planner import MeetingArea, Rider, plan_meetup
+from mta_landmarks import PARK, PARK_DOWNTOWN as EXIT
+from planner import Rider, plan_meetup
 from routing import Journey, Timetable
-from service_time import Minutes, clock_time
+from service_time import Minutes, clock_time, local_clock
 from station_access import DoorLink
 
 
 SAMPLE_DATE = date(2026, 12, 2)
 SAMPLE_FEED = Path(__file__).parent / "samples" / "mta-6-downtown-2026-12-02.zip"
 ENTRY = "SW corner elevator, E 28th St and Park Ave South"
-EXIT = "NW corner elevator, E 23rd St and Park Ave South"
-PARK = MeetingArea("Madison Square Park", "Roscoe Conkling monument", {EXIT: 3})
 INDOOR_MINUTES = 2
 
 
@@ -39,16 +37,6 @@ def compare_routes(
     # supplied walk to the park, so it always yields a result.
     result, = plan_meetup(schedule, [rider], [PARK], meet_by=meet_by)
     return train, result.trips[0].journey
-
-
-def local_clock(value: str) -> Minutes:
-    try:
-        parsed = time.fromisoformat(value)
-        if parsed.tzinfo is not None or parsed.microsecond:
-            raise ValueError
-    except ValueError:
-        raise argparse.ArgumentTypeError("Use a New York time such as 18:30 or 18:32:30.") from None
-    return parsed.hour * 60 + parsed.minute + Fraction(parsed.second, 60)
 
 
 def main() -> None:

@@ -2,6 +2,29 @@
 
 FairMeet uses scheduled subway and walking times to help friends choose a meetup area. Run the examples with Python 3.10 or newer.
 
+## Compare three friends on the real 6 schedule
+
+```sh
+python3 mta_group_demo.py
+python3 mta_group_demo.py --rider Jo
+python3 mta_group_demo.py --rider Jo --meet-by 18:31
+```
+
+The offline example uses a 6:30 p.m. meetup on December 2, 2026. Maya starts outside The Public Theater, Luis outside the Morgan Library & Museum, and Jo outside St. Bartholomew’s Church. Each can walk the whole way or take a scheduled 6 train via a mapped entrance and exit. The group view shows times and travel modes. The rider option adds the chosen doors, platforms and train runs. [The Public](https://publictheater.org/plan-your-visit/directions/) · [The Morgan](https://www.themorgan.org/visit/directions) · [St. Bart’s](https://stbarts.org/connect/directions-and-parking/)
+
+| Public meeting point | Maya’s commitment | Luis’s | Jo’s | Gap |
+| --- | ---: | ---: | ---: | ---: |
+| Roscoe Conkling monument, Madison Square Park | 17m | 16m | 17m 30s | 1m 30s |
+| Information booth clock, Grand Central Main Concourse | 21m | 11m | 14m | 10m |
+
+The longest commitment at the park is 17m 30s. Grand Central qualifies because its longest commitment, 21m, is within five minutes. The park wins on the smaller gap. The terminal saves Luis five minutes and Jo three and a half. For dinner the park has Shake Shack and Eataly Flatiron. Grand Central has Veselka and the Oyster Bar. [Shake Shack](https://madisonsquarepark.org/park/park-guide/location/shake-shack/) · [Eataly](https://www.eataly.com/restaurants/new-york-city/nyc-flatiron/nyc-flatiron-la-pizza-and-la-pasta.html) · [Veselka](https://grandcentralterminal.com/shop/veselka/) · [Oyster Bar](https://grandcentralterminal.com/shop/oyster-bar-restaurant/)
+
+**Trace Jo’s trip to Grand Central.** For 6:30 she can leave at 6:16 either way. The downtown 6 gets her to the clock at 6:29, one minute before the direct walk. For a 6:31 meetup she can walk from 6:17 and arrive exactly on time. The same router picks a different journey when only the deadline changes. In `planner.py`, `plan_meetup` asks for one journey per friend and destination. It passes the resulting commitments to `rank_areas` once everyone has a route.
+
+**Walking assumptions.** The named doors and public meeting points come from station and landmark records. `mta_landmarks.py` holds the hand-estimated street and indoor walking minutes. At 23 St the downtown rider exits on the northwest corner for a three-minute walk west. The uptown rider exits on the northeast corner and gets an extra minute to cross Park Avenue South. At Grand Central both platforms connect via the mezzanine to the E 42nd St elevator, followed by an estimated two minutes to the clock. The example assumes the listed paths and venues are open. [MTA station access](https://www.mta.info/accessibility/stations) · [MTA elevator inventory](https://data.ny.gov/d/94fv-bak7) · [33 St station description](https://catalog.archives.gov/medialz/electronic-records/rg-079/NPS_NY/04001014.pdf#page=4) · [51 St downtown stairs](https://www.bers.nyc.gov/assets/planning/download/pdf/applicants/env-review/gem/12_feis.pdf#page=158) · [Astor Place kiosk](https://villagepreservation.org/2012/10/04/historic-station-sequel/) · [Park monument](https://madisonsquarepark.org/park/park-guide/location/roscoe-conkling-monument/) · [Terminal clock](https://grandcentralterminal.com/what-to-see/)
+
+**Schedule coverage.** The group sample contains 4,817 scheduled movements on 543 runs of MTA routes `6` and `6X` between Bleecker St and 68 St–Hunter College in both directions. It keeps the original stop order, run IDs, seconds and boarding restrictions. Both examples use the same source archive identified below. Rebuild the group extract from that exact ZIP with `python3 -m samples.extract_manhattan /path/to/original.zip`. To compare another service day, pass `--feed` and `--date` to the group demo with a complete subway feed covering that date. [MTA developer data](https://www.mta.info/developers)
+
 ## Check a real downtown 6 trip
 
 ```sh
@@ -30,4 +53,4 @@ python3 demo.py --rider Maya
 python3 -m unittest discover -s tests -v
 ```
 
-This second example uses the invented timetable. It shows how reaching the correct platform, catching a transfer, and walking to the meeting point affect each person's commitment and the group's ranked options.
+This example uses the invented timetable. It shows how reaching the correct platform, catching a transfer, and walking to the meeting point affect each person's commitment and the group's ranked options.

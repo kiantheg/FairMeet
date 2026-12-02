@@ -1,7 +1,7 @@
-"""Read one direction of one route from an MTA scheduled subway GTFS ZIP."""
+"""Read scheduled subway journeys for selected routes from an MTA GTFS ZIP."""
 
 import csv
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
 from datetime import date
 from fractions import Fraction
 from io import TextIOWrapper
@@ -59,21 +59,32 @@ def _service_minutes(text: str) -> int | Fraction:
 def load_connections(
     path: str | Path, *, service_date: date, route_id: str, direction_id: int,
 ) -> list[Connection]:
-    """Return fixed-schedule legs, in exact minutes from the NYC service-day origin.
-
-    Feed stop IDs identify boarding platforms. A train may continue after midnight
-    as part of this date's service. This loader requires published arrival and
-    departure times for each movement and rejects selected frequency-based trips.
-    """
-    if direction_id not in (0, 1):
+    """Read one route in a single direction."""
+    if direction_id is None:
         raise ValueError("GTFS direction_id must be 0 or 1.")
+    return load_route_connections(path, service_date=service_date, route_ids=(route_id,),
+                                 direction_id=direction_id)
+
+
+def load_route_connections(
+    path: str | Path, *, service_date: date, route_ids: Iterable[str], direction_id: int | None = None,
+) -> list[Connection]:
+    """Return fixed-schedule legs for the routes, in both directions by default.
+
+    Times use exact minutes from the NYC service-day origin and can pass midnight.
+    Feed stop IDs identify boarding platforms. Frequency-based trips lack the
+    published times needed by this router.
+    """
+    if direction_id not in (None, 0, 1):
+        raise ValueError("GTFS direction_id must be 0 or 1.")
+    routes = {route_ids} if isinstance(route_ids, str) else set(route_ids)
     with ZipFile(path) as feed:
         active = _active_services(feed, service_date)
         calls_by_trip = {
             trip["trip_id"]: []
             for trip in _rows(feed, "trips.txt")
-            if trip["service_id"] in active and trip["route_id"] == route_id
-            and trip["direction_id"] == str(direction_id)
+            if trip["service_id"] in active and trip["route_id"] in routes
+            and (direction_id is None or trip["direction_id"] == str(direction_id))
         }
         if not calls_by_trip:
             return []
