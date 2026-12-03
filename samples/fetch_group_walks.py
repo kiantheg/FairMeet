@@ -3,29 +3,15 @@
 from datetime import datetime, timezone
 from time import sleep
 
-from midtown_walks import JO_START, TERMINAL_ENTRANCE
+from corridor_places import PUBLIC_PINS, coordinates
 from mta_landmarks import (
-    ASTOR_UPTOWN, LUIS_START, MAYA_START, PARK, PARK_DOWNTOWN, PARK_UPTOWN,
-    STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN,
+    ASTOR_UPTOWN, JO_START, LUIS_START, MAYA_START, PARK, PARK_DOWNTOWN, PARK_UPTOWN,
+    STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN, TERMINAL_ENTRANCE,
 )
-from samples.fetch_jo_walks import PUBLIC_PINS as JO_PINS
-from samples.fetch_jo_walks import SERVICE, fetch_pedestrian_route, write_sample
+from samples.fetch_jo_walks import write_sample
+from valhalla_client import SERVICE, fetch_pedestrian_route
 from valhalla_walks import GROUP_ENDPOINTS, GROUP_SAMPLE, parse_walk
 
-
-PUBLIC_PINS = {
-    MAYA_START: {"lat": 40.7290839, "lon": -73.9919536},
-    LUIS_START: {"lat": 40.7493307, "lon": -73.9816961},
-    JO_START: JO_PINS[JO_START],
-    TERMINAL_ENTRANCE: JO_PINS[TERMINAL_ENTRANCE],
-    # Meet on the public path beside the monument, east of the statue's base.
-    PARK.meeting_point: {"lat": 40.7412676, "lon": -73.9881053},
-    ASTOR_UPTOWN: {"lat": 40.7301227, "lon": -73.9908230},
-    STAIRS_33_DOWNTOWN: {"lat": 40.7466574, "lon": -73.9818752},
-    STAIRS_33_UPTOWN: {"lat": 40.7465891, "lon": -73.9815176},
-    PARK_DOWNTOWN: {"lat": 40.7403755, "lon": -73.9865450},
-    PARK_UPTOWN: {"lat": 40.7401896, "lon": -73.9860916},
-}
 
 PIN_SOURCES = {
     MAYA_START: "https://www.openstreetmap.org/way/610834135",
@@ -56,7 +42,7 @@ def refresh() -> None:
         "service": SERVICE,
         "costing": "pedestrian",
         "attribution": "© OpenStreetMap contributors, https://www.openstreetmap.org/copyright",
-        "public_pins": PUBLIC_PINS,
+        "public_pins": {name: coordinates(PUBLIC_PINS[name]) for name in PIN_SOURCES},
         "pin_sources": PIN_SOURCES,
         "routes": routes,
     })

@@ -3,13 +3,16 @@ import tempfile
 import unittest
 from fractions import Fraction
 from pathlib import Path
+from unittest.mock import patch
 
-from midtown_walks import CLOCK, JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, TERMINAL_ENTRANCE
-from valhalla_walks import GROUP_ENDPOINTS, jo_walks_from_responses, load_group_walks
 from mta_landmarks import (
-    ASTOR_UPTOWN, LUIS_START, MAYA_START, PARK, PARK_DOWNTOWN, PARK_UPTOWN,
-    STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN,
+    AREAS, ASTOR_UPTOWN, CLOCK, JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, LUIS_START, MAYA_START, PARK,
+    PARK_DOWNTOWN, PARK_UPTOWN, PUBLIC_EXIT_WALKS, STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN,
+    TERMINAL_ENTRANCE, mapped_areas,
 )
+from planner import MeetingArea
+from street_walking import StreetWalk
+from valhalla_walks import GROUP_ENDPOINTS, jo_walks_from_responses, load_group_walks
 
 
 def route(destination, seconds):
@@ -81,6 +84,16 @@ class GroupWalkReplayTest(unittest.TestCase):
         del self.routes[PARK_UPTOWN][PARK.meeting_point]
         with self.assertRaisesRegex(ValueError, "23rd St"):
             self.load()
+
+    def test_another_area_can_share_an_exit_and_keep_its_indoor_walk(self):
+        area = MeetingArea("Third area", "Public plaza", {"Indoor passage": 2})
+        paths = self.load()
+        paths[PARK_UPTOWN][area.meeting_point] = StreetWalk(7, (PARK_UPTOWN, area.meeting_point))
+        points = (*PUBLIC_EXIT_WALKS[PARK_UPTOWN], area.meeting_point)
+        with patch("mta_landmarks.AREAS", (*AREAS, area)), patch.dict(PUBLIC_EXIT_WALKS, {PARK_UPTOWN: points}):
+            results = mapped_areas(paths)
+        self.assertEqual([result.name for result in results], [entry.name for entry in (*AREAS, area)])
+        self.assertEqual(results[-1].exit_walks, {"Indoor passage": 2, PARK_UPTOWN: 7})
 
     def test_same_endpoint_for_another_origin_cannot_be_substituted(self):
         self.routes[LUIS_START][TERMINAL_ENTRANCE] = self.routes[MAYA_START][TERMINAL_ENTRANCE]
