@@ -7,25 +7,14 @@ from fractions import Fraction
 from functools import cache
 from io import TextIOWrapper
 from itertools import pairwise
-from pathlib import Path
 from zipfile import ZipFile
 
 from routing import Connection
 
 
-CORRIDOR_SAMPLE = Path(__file__).parent / "samples" / "mta-6-manhattan-2026-12-02.zip"
-
-
 def _rows(feed: ZipFile, name: str) -> Iterator[dict[str, str]]:
     with feed.open(name) as raw, TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text:
         yield from csv.DictReader(text)
-
-
-@cache
-def corridor_stops() -> tuple[dict[str, str], ...]:
-    """The station and platform rows in the bundled Manhattan 6 corridor."""
-    with ZipFile(CORRIDOR_SAMPLE) as feed:
-        return tuple(_rows(feed, "stops.txt"))
 
 
 def _active_services(feed: ZipFile, service_date: date) -> set[str]:
@@ -65,28 +54,6 @@ def _service_minutes(text: str) -> int | Fraction:
     if seconds:
         return whole_minutes + Fraction(seconds, 60)
     return whole_minutes
-
-
-def load_route_connections(
-    path: str | Path, *, service_date: date, route_ids: Iterable[str], direction_id: int | None = None,
-) -> list[Connection]:
-    """Return fixed-schedule legs for the routes, in both directions by default.
-
-    Times use exact minutes from the NYC service-day origin and can pass midnight.
-    Feed stop IDs identify boarding platforms. Frequency-based trips lack the
-    published times needed by this router.
-    """
-    if direction_id not in (None, 0, 1):
-        raise ValueError("GTFS direction_id must be 0 or 1.")
-    routes = {route_ids} if isinstance(route_ids, str) else set(route_ids)
-    with ZipFile(path) as feed:
-        active = _active_services(feed, service_date)
-        trip_ids = [
-            trip["trip_id"] for trip in _rows(feed, "trips.txt")
-            if trip["service_id"] in active and trip["route_id"] in routes
-            and (direction_id is None or trip["direction_id"] == str(direction_id))
-        ]
-        return scheduled_connections(feed, trip_ids)
 
 
 def scheduled_connections(feed: ZipFile, trip_ids: Iterable[str]) -> list[Connection]:

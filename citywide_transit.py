@@ -1,53 +1,31 @@
-"""Scheduled station-to-station routing on one NYC subway service day."""
+"""Build a citywide timetable on the meetup date’s GTFS clock."""
 
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass
-from datetime import date
+from dataclasses import dataclass, replace
+from datetime import date, datetime, time, timedelta
 from fractions import Fraction
+from itertools import groupby
 from pathlib import Path
+from zoneinfo import ZoneInfo
 from zipfile import ZipFile
 
 from gtfs import _active_services, _rows, scheduled_connections
-from origin_walks import TYPED_DOOR_LINKS
-from routing import Journey, Timetable
+from realtime import dated_trip, service_day_start, service_minutes
+from routing import Timetable
 from service_time import Minutes
 from station_access import DoorLink
 
 
 @dataclass
 class SubwayNetwork:
-    stations: dict[str, str]
     platforms: dict[str, tuple[str, ...]]
     stop_names: dict[str, str]
-    station_routes: dict[str, tuple[str, ...]]
     route_names: dict[str, str]
     trip_routes: dict[str, str]
     trip_headsigns: dict[str, str]
-    transfer_walks: dict[tuple[str, str], Minutes]
+    trip_dates: dict[str, date]
     timetable: Timetable
-
-    def station_walks(self, station_id: str, *, arriving: bool = False) -> dict[str, Minutes]:
-        """Include a neighboring platform only via a published transfer in the needed direction."""
-        station_platforms = self.platforms[station_id]
-        walks = dict.fromkeys(station_platforms, 0)
-        for (start, end), minutes in self.transfer_walks.items():
-            if arriving:
-                start, end = end, start
-            if start in station_platforms and (end not in walks or minutes < walks[end]):
-                walks[end] = minutes
-        return walks
-
-    def arrive_by(self, origin_id: str, destination_id: str, meet_by: Minutes) -> Journey | None:
-        """Start and finish at platform level. No street or station-entry time is assumed."""
-        if origin_id not in self.stations or destination_id not in self.stations:
-            raise ValueError("Choose two stations served on this date.")
-        access = self.station_walks(origin_id)
-        exits = self.station_walks(destination_id, arriving=True)
-        direct = min((access[p] + exits[p] for p in access.keys() & exits.keys()), default=None)
-        return self.timetable.arrive_by(meet_by=meet_by, access_walks=access, exit_walks=exits,
-                                        direct_walk_minutes=direct)
-
 
 def _transfers(feed: ZipFile, platforms: dict[str, tuple[str, ...]], served: set[str]):
     """Expand directed MTA transfer rules from station groups to platforms."""
@@ -95,54 +73,95 @@ def _transfers(feed: ZipFile, platforms: dict[str, tuple[str, ...]], served: set
     return same, walks
 
 
+def _connected_doors(links, walks, parent):
+    """A published transfer can also be the last or first part of a station walk."""
+    into, out_of = defaultdict(list), defaultdict(list)
+    for (start, end), minutes in walks.items():
+        if parent[start] != parent[end]:
+            out_of[start].append((end, minutes))
+            into[end].append((start, minutes))
+    for link in links:
+        yield link
+        if link.entry_minutes is not None:
+            for end, minutes in out_of[link.platform]:
+                yield DoorLink(link.door, end, entry_minutes=link.entry_minutes + minutes)
+        if link.exit_minutes is not None:
+            for start, minutes in into[link.platform]:
+                yield DoorLink(link.door, start, exit_minutes=link.exit_minutes + minutes)
+
+
 def load_subway_network(
-    path: str | Path, service_date: date, *, door_links: Iterable[DoorLink] = TYPED_DOOR_LINKS,
+    path: str | Path, service_date: date, *, include_previous_evening: bool = False,
+    door_links: Iterable[DoorLink] | None = None,
 ) -> SubwayNetwork:
-    """Load active MTA subway runs, including Staten Island Railway, for one service date."""
+    """Include trains continuing after midnight and transfers across service dates."""
+    previous = service_date - timedelta(days=1)
+    offset = (service_day_start(previous) - service_day_start(service_date)) // 60
+    midnight = datetime.combine(service_date, time(), ZoneInfo("America/New_York"))
+    midnight_minutes = service_minutes(midnight.timestamp(), service_date)
     with ZipFile(path) as feed:
         routes = {r["route_id"]: r["route_short_name"] or r["route_long_name"]
                   for r in _rows(feed, "routes.txt") if r["route_type"] == "1" or r["route_id"] == "SI"}
-        active = _active_services(feed, service_date)
-        trips = [r for r in _rows(feed, "trips.txt") if r["route_id"] in routes and r["service_id"] in active]
-        trip_routes = {r["trip_id"]: r["route_id"] for r in trips}
-        connections = scheduled_connections(feed, trip_routes)
-        if not connections:
-            raise ValueError(f"No scheduled subway service in this feed for {service_date}.")
+        active = {day: _active_services(feed, day) for day in (previous, service_date)}
+        services = active[previous] | active[service_date]
+        trips = {r["trip_id"]: r for r in _rows(feed, "trips.txt")
+                 if r["route_id"] in routes and r["service_id"] in services}
+        connections, trip_routes, trip_headsigns, trip_dates = [], {}, {}, {}
+        for train, legs in groupby(scheduled_connections(feed, trips), key=lambda c: c.trip_id):
+            run = list(legs)
+            trip = trips[train]
+            for day, available in active.items():
+                if trip["service_id"] not in available:
+                    continue
+                key = dated_trip(train, day, service_date)
+                if day == previous:
+                    if not include_previous_evening and run[-1].arrives + offset < midnight_minutes:
+                        continue
+                    connections.extend(replace(c, trip_id=key, departs=c.departs + offset,
+                                               arrives=c.arrives + offset) for c in run)
+                else:
+                    connections.extend(run)
+                trip_routes[key] = trip["route_id"]
+                trip_headsigns[key] = trip.get("trip_headsign", "")
+                trip_dates[key] = day
+        if service_date not in trip_dates.values():
+            raise ValueError(f"The downloaded timetable has no scheduled subway service for {service_date}.")
         stops = {row["stop_id"]: row for row in _rows(feed, "stops.txt")}
-        served_routes = defaultdict(set)
-        for leg in connections:
-            route = trip_routes[leg.trip_id]
-            if leg.can_board:
-                served_routes[leg.from_stop].add(route)
-            if leg.can_alight:
-                served_routes[leg.to_stop].add(route)
-
+        served = {leg.from_stop for leg in connections if leg.can_board}
+        served.update(leg.to_stop for leg in connections if leg.can_alight)
+        parent = {stop: stops[stop].get("parent_station") or stop for stop in served}
         children = defaultdict(list)
-        station_routes = defaultdict(set)
-        for stop_id, lines in served_routes.items():
-            parent = stops[stop_id].get("parent_station") or stop_id
-            children[parent].append(stop_id)
-            station_routes[parent].update(lines)
+        for platform, station in parent.items():
+            children[station].append(platform)
         platforms = {s: tuple(sorted(ids)) for s, ids in children.items()}
-        same, walks = _transfers(feed, platforms, set(served_routes))
+        same, walks = _transfers(feed, platforms, served)
+    stop_names = {s: stops[s]["stop_name"] for s in served | platforms.keys()}
 
-    links = list(door_links)
-    # For example, riders arriving on the Grand Central shuttle can walk from
-    # its platform to the Lexington Av complex's known exit without riding another train.
-    for link in tuple(links):
-        if link.exit_minutes is None or link.platform not in served_routes:
-            continue
-        for (start, end), minutes in walks.items():
-            if end == link.platform and stops[start].get("parent_station") != stops[end].get("parent_station"):
-                links.append(DoorLink(link.door, start, exit_minutes=minutes + link.exit_minutes))
+    # The ferry keeps its own schedule when trains at either terminal are suspended.
+    if "S31" in stops and "142" in stops:
+        from ferry import TERMINALS, sailings, terminal_transfers
+        walks.update(terminal_transfers(platforms))
+        routes["SIF"] = "Staten Island Ferry"
+        for station, (name, _) in TERMINALS.items():
+            stop_names[station] = name
+            platforms[station] = (station,)
+            parent[station] = station
+        for day in (previous, service_date):
+            shift = offset if day == previous else 0
+            for crossing in sailings(day):
+                if day == previous and not include_previous_evening and crossing.arrives + shift < midnight_minutes:
+                    continue
+                key = dated_trip(crossing.trip_id, day, service_date)
+                connections.append(replace(crossing, trip_id=key, departs=crossing.departs + shift,
+                                           arrives=crossing.arrives + shift))
+                trip_routes[key] = "SIF"
+                trip_headsigns[key] = stop_names[crossing.to_stop]
+                trip_dates[key] = day
 
-    return SubwayNetwork(
-        stations={station: stops[station]["stop_name"] for station in platforms}, platforms=platforms,
-        stop_names={s: row["stop_name"] for s, row in stops.items()},
-        station_routes={s: tuple(sorted(lines)) for s, lines in station_routes.items()},
-        route_names={route: routes[route] for route in set(trip_routes.values())},
-        trip_routes=trip_routes, trip_headsigns={r["trip_id"]: r.get("trip_headsign", "") for r in trips},
-        transfer_walks=walks,
-        timetable=Timetable(connections, door_links=links, platform_transfers=walks,
-                            same_platform_transfers=same, search_window_minutes=90),
-    )
+    if door_links is None:
+        from city_walks import station_door_links
+        door_links = station_door_links(platforms)
+    timetable = Timetable(connections, door_links=_connected_doors(door_links, walks, parent),
+                          platform_transfers=walks, same_platform_transfers=same, search_window_minutes=90)
+    return SubwayNetwork(platforms, stop_names, routes,
+                         trip_routes, trip_headsigns, trip_dates, timetable)

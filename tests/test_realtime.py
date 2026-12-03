@@ -110,6 +110,22 @@ class RealtimeTest(unittest.TestCase):
             self.run.trip.schedule_relationship = relation
             self.assertEqual(self.changes()[self.static], TripChange(cancelled=True))
 
+    def test_adjacent_service_dates_share_one_feed_and_keep_distinct_run_ids(self):
+        prior = date(2026, 12, 2)
+        previous_run = "20261202|" + self.static
+        for identifier in (self.short, self.static):
+            with self.subTest(identifier=identifier):
+                self.run.trip.start_date = "20261202"
+                self.run.trip.trip_id = identifier
+                snapshot = self.snapshot()
+                with patch("realtime.fetch_feed", return_value=snapshot) as fetch:
+                    batch = collect_updates({self.static: "1", previous_run: "1"}, self.day,
+                                            trip_dates={self.static: self.day, previous_run: prior})
+                fetch.assert_called_once()
+                self.assertEqual(set(batch.changes), {previous_run})
+                self.assertEqual(batch.changes[previous_run].stops["123N"].arrival,
+                                 service_minutes(self.now + 60, self.day))
+
     def test_duplicate_live_runs_and_repeated_stops_are_ambiguous(self):
         self.feed.entity.add(id="duplicate").trip_update.CopyFrom(self.run)
         self.assertFalse(self.changes())

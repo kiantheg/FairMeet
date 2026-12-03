@@ -1,4 +1,4 @@
-"""Replay a timestamped L update through both citywide planning entry points."""
+"""A timestamped MTA update changes which area the full group can reach."""
 
 import io
 import unittest
@@ -10,7 +10,7 @@ from unittest.mock import patch
 from zipfile import ZipFile
 from zoneinfo import ZoneInfo
 
-from citywide_meetup import plan_station_meetup
+from planner import MeetingArea, Rider, plan_meetup
 from citywide_transit import load_subway_network
 from live_planning import apply_updates
 from realtime import collect_updates
@@ -49,7 +49,7 @@ def replay_network():
                           "\n".join(f"{trip},{start}N,1,{dep},{dep}\n{trip},{end}N,2,{arr},{arr}"
                                     for _, trip, start, dep, end, arr in trips))
             feed.writestr("transfers.txt", "from_stop_id,to_stop_id,transfer_type,min_transfer_time\nJ,K,2,180")
-        return load_subway_network(path, date(2026, 12, 3))
+        return load_subway_network(path, date(2026, 12, 3), door_links=())
 
 
 @unittest.skipUnless(pb, "Install gtfs-realtime-bindings to replay the MTA update.")
@@ -85,21 +85,24 @@ class LiveMeetupTest(unittest.TestCase):
         for minute, second, train in ((19, 30, "fast"), (21, 0, "following")):
             with self.subTest(minute=minute, second=second):
                 live = self.replay(minute, second)
-                ride = live.arrive_by("A", "631", self.deadline)
+                ride = live.timetable.arrive_by(meet_by=self.deadline, access_walks={"AN": 0}, exit_walks={"631N": 0})
                 self.assertEqual([leg.trip_id for leg in ride.legs], ["inbound", train])
                 self.assertEqual(ride.legs[0].arrives, self.hour + minute + Fraction(second, 60))
                 self.assertLessEqual(ride.arrive_at, self.deadline)
 
     def test_missed_transfer_with_no_remaining_on_time_departure(self):
-        self.assertIsNotNone(self.scheduled.arrive_by("A", "631", self.hour + 27))
+        trip = dict(meet_by=self.hour + 27, access_walks={"AN": 0}, exit_walks={"631N": 0})
+        self.assertIsNotNone(self.scheduled.timetable.arrive_by(**trip))
         live = self.replay(21, not_before=self.hour + 11)
         # The 7 left at 6:07, and the next connection reaches the platform at 6:28.
-        self.assertIsNone(live.arrive_by("A", "631", self.hour + 27))
+        self.assertIsNone(live.timetable.arrive_by(**trip))
 
     def test_missed_transfer_changes_group_winner_after_the_exit_walk(self):
-        stations = ("A", "B", "C")
-        scheduled = plan_station_meetup(self.scheduled, stations, self.deadline)
-        live = plan_station_meetup(self.replay(21), stations, self.deadline)
+        riders = [Rider(s, {s + "N": 0}) for s in ("A", "B", "C")]
+        areas = [MeetingArea("Grand Central", "Clock", {"631N": 6}),
+                 MeetingArea("Madison Square Park", "Park entrance", {"634N": 5})]
+        scheduled = plan_meetup(self.scheduled.timetable, riders, areas, meet_by=self.deadline)
+        live = plan_meetup(self.replay(21).timetable, riders, areas, meet_by=self.deadline)
         self.assertEqual([r.area.name for r in scheduled], ["Grand Central", "Madison Square Park"])
         self.assertEqual([r.area.name for r in live], ["Madison Square Park", "Grand Central"])
         self.assertEqual(scheduled[0].commitments, (17, 18, 19))
@@ -107,4 +110,4 @@ class LiveMeetupTest(unittest.TestCase):
         self.assertEqual(live[0].commitments, (19, 21, 22))
         self.assertEqual([leg.trip_id for leg in live[1].trips[0].journey.legs], ["earlier"])
         self.assertEqual(live[1].trips[0].journey.arrive_at, self.hour + 29)
-        self.assertEqual(plan_station_meetup(self.scheduled, stations, self.deadline), scheduled)
+        self.assertEqual(plan_meetup(self.scheduled.timetable, riders, areas, meet_by=self.deadline), scheduled)

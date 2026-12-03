@@ -1,7 +1,7 @@
 """Compare scheduled door-to-meeting-point journeys for one group."""
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from ranking import rank_areas
 from routing import Journey, Timetable
@@ -50,6 +50,7 @@ class AreaResult:
     area: MeetingArea
     trips: tuple[RiderTiming, ...]
     target_gap_minutes: int
+    extra_over_benchmark: Minutes = 0  # Set only on alternatives outside the group's shortlist.
 
     @property
     def commitments(self) -> tuple[Minutes, ...]:
@@ -69,53 +70,42 @@ class AreaResult:
         return self.gap_minutes <= self.target_gap_minutes
 
 
-def reachable_areas(
+def plan_meetup(
     timetable: Timetable,
     riders: Sequence[Rider],
     areas: Sequence[MeetingArea],
     *,
     meet_by: Minutes,
     target_gap_minutes: int = 15,
-) -> dict[str, AreaResult]:
-    """Keep the timing for every area the entire group can reach by the deadline."""
+    window_minutes: int = 5,
+) -> list[AreaResult]:
+    """Rank the meeting places every friend can reach by the deadline."""
     if not riders:
         raise ValueError("A meetup needs at least one rider.")
     if len({area.name for area in areas}) != len(areas):
         raise ValueError("Each curated area must have a unique name.")
 
-    reachable = {}
-    for area in areas:
-        trips = []
-        for rider in riders:
-            journey = timetable.arrive_by(
-                meet_by=meet_by,
-                access_walks=rider.access_walks,
-                exit_walks=area.exit_walks,
-                direct_walk_minutes=rider.direct_walks.get(area.name),
-            )
-            if journey is None:
-                break
-            trips.append(RiderTiming(rider.name, journey, meet_by))
-        if len(trips) == len(riders):
-            reachable[area.name] = AreaResult(area, tuple(trips), target_gap_minutes)
+    trips = {area.name: [] for area in areas}
+    destinations = {area.name: area.exit_walks for area in areas}
+    for rider in riders:
+        journeys = timetable.journeys_to(meet_by, rider.access_walks, destinations, rider.direct_walks)
+        for name, journey in journeys.items():
+            trips[name].append(RiderTiming(rider.name, journey, meet_by))
+        # Every remaining friend must reach each surviving area.
+        destinations = {name: destinations[name] for name in journeys}
+        if not destinations:
+            return []
+    reachable = {area.name: AreaResult(area, tuple(trips[area.name]), target_gap_minutes)
+                 for area in areas if area.name in destinations}
+    ranked = rank_areas({name: result.commitments for name, result in reachable.items()},
+                        window_minutes=window_minutes, target_gap_minutes=target_gap_minutes)
+    picks = [reachable[name] for name in ranked]
+    if len(riders) == 1 or len(picks) == 3 or not picks:
+        return picks
 
-    return reachable
-
-
-def rank_results(reachable: dict[str, AreaResult], *, window_minutes: int = 5) -> list[AreaResult]:
-    if not reachable:
-        return []
-    ranked = rank_areas(
-        {name: result.commitments for name, result in reachable.items()},
-        window_minutes=window_minutes,
-        target_gap_minutes=next(iter(reachable.values())).target_gap_minutes,
-    )
-    return [reachable[name] for name in ranked]
-
-
-def plan_meetup(
-    timetable: Timetable, riders: Sequence[Rider], areas: Sequence[MeetingArea], *,
-    meet_by: Minutes, window_minutes: int = 5, target_gap_minutes: int = 15,
-) -> list[AreaResult]:
-    reachable = reachable_areas(timetable, riders, areas, meet_by=meet_by, target_gap_minutes=target_gap_minutes)
-    return rank_results(reachable, window_minutes=window_minutes)
+    benchmark = min(result.longest_commitment for result in reachable.values())
+    farther = sorted((result for result in reachable.values()
+                      if result.longest_commitment > benchmark + window_minutes and result.meets_target),
+                     key=lambda result: (result.longest_commitment, result.gap_minutes))
+    return picks + [replace(result, extra_over_benchmark=result.longest_commitment - benchmark)
+                    for result in farther[:3 - len(picks)]]

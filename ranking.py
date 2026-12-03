@@ -17,6 +17,10 @@ def rank_areas(
     for area, times in commitments_by_area.items():
         longest_by_area[area] = max(times)
 
+    # A solo search has no between-friends gap. Offer the three shortest trips.
+    if all(len(times) == 1 for times in commitments_by_area.values()):
+        return sorted(longest_by_area, key=longest_by_area.get)[:3]
+
     benchmark = min(longest_by_area.values())
     cutoff = benchmark + window_minutes
     shortlist = [area for area, longest in longest_by_area.items() if longest <= cutoff]

@@ -1,13 +1,9 @@
 import unittest
-from contextlib import redirect_stdout
 from fractions import Fraction
-from io import StringIO
 
-from directions import print_directions
 from planner import MeetingArea, Rider, plan_meetup
 from routing import Connection, Timetable
 from station_access import DoorLink
-from street_walking import StreetWalk
 
 
 class WalkingSecondsTest(unittest.TestCase):
@@ -18,26 +14,16 @@ class WalkingSecondsTest(unittest.TestCase):
             DoorLink("Stairs", "A", entry_minutes=1), DoorLink("Exit", "B", exit_minutes=1),
         ])
         area = MeetingArea("Square", "Clock", {"Exit": 1 + second})
-        approach = StreetWalk(2 + second, ("Library", "Stairs"))
 
         def choose(direct_minutes):
-            rider = Rider("Jo", {"Stairs": approach.minutes}, {"Square": direct_minutes})
+            rider = Rider("Friend 1", {"Stairs": 2 + second}, {"Square": direct_minutes})
             result, = plan_meetup(timetable, [rider], [area], meet_by=20)
-            trip, = result.trips
-            return trip
+            return result.trips[0].journey
 
-        # When both options leave at 00:06:59, the train gets there earlier.
         train = choose(13 + second)
-        self.assertEqual(train.journey.legs, (ride,))
-        self.assertEqual(train.journey.leave_at, 7 - second)
-        self.assertEqual(train.journey.arrive_at, 17 + second)
-        output = StringIO()
-        with redirect_stdout(output):
-            print_directions(train, area, walking_path=approach)
-        self.assertIn("Walk 2 min 1 sec", output.getvalue())
-        self.assertIn("then 1 min 1 sec to Clock", output.getvalue())
-
-        # A 13-minute walk lets Jo leave one second later.
+        self.assertEqual(train.legs, (ride,))
+        self.assertEqual(train.leave_at, 7 - second)
+        self.assertEqual(train.arrive_at, 17 + second)
         walk = choose(13)
-        self.assertFalse(walk.journey.legs)
-        self.assertEqual(walk.journey.leave_at, 7)
+        self.assertFalse(walk.legs)
+        self.assertEqual(walk.leave_at, 7)

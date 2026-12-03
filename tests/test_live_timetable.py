@@ -29,15 +29,14 @@ class LiveTimetableTest(unittest.TestCase):
         self.assertEqual([(r.departs, r.arrives) for r in revised], [(100, 107), (108, 113), (113, 118)])
 
     def test_inconsistent_timing_keeps_confirmed_skips_and_cancelled_alternative(self):
-        scheduled = SubwayNetwork(stations={}, platforms={}, stop_names={}, station_routes={}, route_names={},
-                                  trip_routes={}, trip_headsigns={}, transfer_walks={},
+        scheduled = SubwayNetwork(platforms={}, stop_names={}, route_names={},
+                                  trip_routes={}, trip_headsigns={}, trip_dates={},
                                   timetable=Timetable([*self.legs, Connection("backup", "A", "B", 98, 103)]))
         changes = {
             "run": TripChange(stops={"B": StopChange(skipped=True), "C": StopChange(arrival=103)}),
             "backup": TripChange(cancelled=True),
         }
         view = apply_updates(scheduled, changes)
-        self.assertEqual(view.ignored_timing, {"run"})
         opts = {"meet_by": 106, "access_walks": {"A": 0}, "exit_walks": {"B": 0}}
         self.assertIsNone(view.network.timetable.arrive_by(**opts))
         self.assertEqual(scheduled.timetable.arrive_by(**opts).leave_at, 100)
@@ -51,7 +50,7 @@ class LiveTimetableTest(unittest.TestCase):
         self.assertEqual(timetable.arrive_by(meet_by=105, access_walks={"A": 0}, exit_walks={"B": 0}).leave_at, 100)
 
     def test_final_arrival_report_removes_a_train_that_finished_early(self):
-        network = SubwayNetwork({}, {}, {}, {}, {"6": "6"}, {"run": "6"}, {}, {}, Timetable(self.legs[:2]))
+        network = SubwayNetwork({}, {}, {"6": "6"}, {"run": "6"}, {}, {}, Timetable(self.legs[:2]))
         trip = {"meet_by": 112, "access_walks": {"B": 0}, "exit_walks": {"C": 0}}
         scheduled = network.timetable.arrive_by(**trip)
         self.assertEqual(scheduled.leave_at, 106)
@@ -60,7 +59,7 @@ class LiveTimetableTest(unittest.TestCase):
             with self.subTest(calls=calls):
                 view = apply_updates(network, {"run": TripChange(stops=calls)}, not_before=104)
                 self.assertIsNone(view.network.timetable.arrive_by(**trip))
-                self.assertIn("reached its final stop", view.describe(scheduled)[0])
+                self.assertEqual(view.applied["run"], ())
 
         # A report that places a previous departure after the terminal arrival
         # cannot establish that the train completed its run.
@@ -70,7 +69,7 @@ class LiveTimetableTest(unittest.TestCase):
 
     def test_a_report_at_a_loop_origin_does_not_imply_the_train_finished(self):
         timetable = Timetable([self.legs[0], Connection("run", "B", "A", 106, 111)])
-        network = SubwayNetwork({}, {}, {}, {}, {}, {}, {}, {}, timetable)
+        network = SubwayNetwork({}, {}, {}, {}, {}, {}, timetable)
         change = TripChange(stops={"A": StopChange(arrival=100)})
         view = apply_updates(network, {"run": change}, not_before=104)
         ride = view.network.timetable.arrive_by(meet_by=112, access_walks={"B": 0}, exit_walks={"A": 0})

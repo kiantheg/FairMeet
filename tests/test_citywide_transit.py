@@ -8,14 +8,19 @@ from citywide_transit import load_subway_network
 from station_access import DoorLink
 
 
+def to_park(network, deadline):
+    return network.timetable.arrive_by(meet_by=deadline, access_walks={"AN": 0}, exit_walks={"BN": 0, "BS": 0})
+
+
 class CitywideTransitTest(unittest.TestCase):
     def setUp(self):
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         self.path = Path(directory.name) / "subway.zip"
 
-    def feed(self, transfers):
+    def feed(self, transfers, *, unserved=()):
         stations = {"A": "Home", "J": "Junction", "K": "Market", "B": "Park"}
+        stations.update((code, code) for code in unserved)
         rows = []
         for code, name in stations.items():
             rows.append(f"{code},{name},1,")
@@ -40,45 +45,58 @@ class CitywideTransitTest(unittest.TestCase):
         with ZipFile(self.path, "w") as archive:
             for name, contents in tables.items():
                 archive.writestr(name, contents)
-        return load_subway_network(self.path, date(2026, 12, 3))
+        return load_subway_network(self.path, date(2026, 12, 3), door_links=())
 
     def test_two_lines_require_the_published_directed_three_minute_walk(self):
         network = self.feed("J,K,2,180\nJ,J,2,180")
-        journey = network.arrive_by("A", "B", 18 * 60 + 20)
+        journey = to_park(network, 18 * 60 + 20)
         self.assertEqual([c.trip_id for c in journey.legs], ["in", "right"])
         self.assertEqual(network.route_names[network.trip_routes["right"]], "M")
         self.assertEqual((journey.leave_at, journey.arrive_at), (1080, 1099))
         self.assertNotIn("bus", network.trip_routes)
-        self.assertEqual(network.stations["K"], "Market")
-        self.assertIsNone(self.feed("K,J,2,180\nJ,J,2,180").arrive_by("A", "B", 1100))
+        self.assertEqual(network.stop_names["K"], "Market")
+        self.assertIsNone(to_park(self.feed("K,J,2,180\nJ,J,2,180"), 1100))
 
     def test_zero_station_minimum_does_not_allow_an_instant_direction_change(self):
         network = self.feed("J,J,2,0")
-        self.assertIsNone(network.arrive_by("A", "B", 18 * 60 + 12))
-        self.assertEqual(network.arrive_by("A", "B", 18 * 60 + 14).legs[-1].trip_id, "same")
+        self.assertIsNone(to_park(network, 18 * 60 + 12))
+        self.assertEqual(to_park(network, 18 * 60 + 14).legs[-1].trip_id, "same")
 
     def test_more_specific_forbidden_platform_transfer_overrides_station_pair(self):
         network = self.feed("J,K,2,180\nJN,KN,3,\nJ,J,3,")
-        self.assertIsNone(network.arrive_by("A", "B", 1100))
+        self.assertIsNone(to_park(network, 1100))
 
     def test_arriving_train_can_walk_to_another_station_group_and_its_public_exit(self):
         self.feed("J,K,2,180")
         network = load_subway_network(self.path, date(2026, 12, 3),
-                                      door_links=[DoorLink("Market door", "KN", exit_minutes=1)])
-        finish = network.arrive_by("A", "K", 1100)
-        self.assertEqual(([leg.trip_id for leg in finish.legs], finish.arrive_at), (["in"], 1091))
-        walk_only = network.arrive_by("J", "K", 1100)
-        self.assertEqual((walk_only.legs, walk_only.leave_at), ((), 1097))
-        self.assertIsNone(network.arrive_by("K", "J", 1100))
+                                      door_links=[DoorLink("Market door", "KN", exit_minutes=1),
+                                                  DoorLink("Junction entrance", "JS", entry_minutes=2)])
         public = network.timetable.arrive_by(meet_by=1100, access_walks={"AN": 0},
                                              exit_walks={"Market door": 2})
         self.assertEqual((public.exit.platform, public.exit.station_minutes, public.arrive_at), ("JN", 4, 1094))
 
+        rail = network.timetable.arrive_by(meet_by=1100, access_walks={"Junction entrance": 1},
+                                           exit_walks={"BN": 0})
+        self.assertEqual((rail.entrance.platform, rail.entrance.station_minutes, rail.leave_at), ("KN", 5, 1085))
+
+    def test_ferry_walkups_still_work_when_connecting_subway_stations_are_unserved(self):
+        self.feed("", unserved=("S31", "142"))
+        network = load_subway_network(self.path, date(2026, 12, 3))
+        self.assertNotIn("S31", network.platforms)
+        self.assertNotIn("142", network.platforms)
+        trip = network.timetable.arrive_by(
+            meet_by=18 * 60 + 33, access_walks={"St. George Ferry Terminal": 2},
+            exit_walks={"Whitehall Ferry Terminal": 3},
+        )
+        self.assertEqual([network.trip_routes[leg.trip_id] for leg in trip.legs], ["SIF"])
+        self.assertEqual((trip.leave_at, trip.arrive_at), (18 * 60 - 7, 18 * 60 + 33))
+
     def test_earlier_service_is_available_outside_the_quick_search_window(self):
         network = self.feed("J,K,2,180\nJ,J,2,180")
-        self.assertEqual(network.arrive_by("A", "B", 23 * 60).leave_at, 1080)
+        self.assertEqual(to_park(network, 23 * 60).leave_at, 1080)
 
     def test_date_without_service_is_identified(self):
         self.feed("")
-        with self.assertRaisesRegex(ValueError, "service"):
-            load_subway_network(self.path, date(2026, 12, 4))
+        for previous_evening in (False, True):
+            with self.subTest(previous_evening=previous_evening), self.assertRaisesRegex(ValueError, "service"):
+                load_subway_network(self.path, date(2026, 12, 4), include_previous_evening=previous_evening)

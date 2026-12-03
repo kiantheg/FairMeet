@@ -4,6 +4,7 @@ from http.client import HTTPException
 from pathlib import Path
 from shutil import copyfileobj
 from tempfile import TemporaryDirectory
+from time import time
 from urllib.request import Request, urlopen
 from zipfile import BadZipFile, ZipFile
 
@@ -26,6 +27,19 @@ def refresh_feed(destination: Path = SUBWAY_FEED) -> None:
             if required - tables or not {"calendar.txt", "calendar_dates.txt"} & tables or archive.testzip():
                 raise ValueError("The download is missing valid subway schedule data.")
         temporary.replace(destination)
+
+
+def ensure_schedule(destination: Path) -> bool:
+    """Refresh the shared schedule hourly. Use the last complete copy during an outage."""
+    if destination.is_file() and time() - destination.stat().st_mtime < 3600:
+        return True
+    try:
+        refresh_feed(destination)
+    except (OSError, HTTPException, ValueError, BadZipFile):
+        if destination.is_file():
+            return False
+        raise ValueError("The MTA schedule could not be downloaded. Please try again shortly.") from None
+    return True
 
 
 if __name__ == "__main__":
