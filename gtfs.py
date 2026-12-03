@@ -91,37 +91,43 @@ def load_route_connections(
     routes = {route_ids} if isinstance(route_ids, str) else set(route_ids)
     with ZipFile(path) as feed:
         active = _active_services(feed, service_date)
-        calls_by_trip = {
-            trip["trip_id"]: []
-            for trip in _rows(feed, "trips.txt")
+        trip_ids = [
+            trip["trip_id"] for trip in _rows(feed, "trips.txt")
             if trip["service_id"] in active and trip["route_id"] in routes
             and (direction_id is None or trip["direction_id"] == str(direction_id))
-        }
-        if not calls_by_trip:
-            return []
-        if "frequencies.txt" in feed.namelist():
-            for row in _rows(feed, "frequencies.txt"):
-                if row["trip_id"] in calls_by_trip:
-                    raise ValueError(
-                        f"Cannot load a frequency-based trip as a fixed schedule: {row['trip_id']}"
-                    )
+        ]
+        return scheduled_connections(feed, trip_ids)
 
-        for row in _rows(feed, "stop_times.txt"):
-            calls = calls_by_trip.get(row["trip_id"])
-            if calls is not None:
-                calls.append(row)
+
+def scheduled_connections(feed: ZipFile, trip_ids: Iterable[str]) -> list[Connection]:
+    """Build one movement per consecutive pair of stops of each selected run."""
+    calls_by_trip = {trip_id: [] for trip_id in trip_ids}
+    if not calls_by_trip:
+        return []
+    if "frequencies.txt" in feed.namelist():
+        for row in _rows(feed, "frequencies.txt"):
+            if row["trip_id"] in calls_by_trip:
+                raise ValueError(f"Cannot load a frequency-based trip as a fixed schedule: {row['trip_id']}")
+
+    parse_time = cache(_service_minutes)
+    # Store only the fields needed after sorting, even when the source contains
+    # several hundred thousand stop times in arbitrary row order.
+    for row in _rows(feed, "stop_times.txt"):
+        calls = calls_by_trip.get(row["trip_id"])
+        if calls is not None:
+            calls.append((int(row["stop_sequence"]), row["stop_id"],
+                          row["arrival_time"], row["departure_time"],
+                          row.get("pickup_type", "") in ("", "0"), row.get("drop_off_type", "") in ("", "0")))
 
     connections = []
     for trip_id, calls in calls_by_trip.items():
-        calls.sort(key=lambda call: int(call["stop_sequence"]))
+        calls.sort()
         for previous, current in pairwise(calls):
-            if int(previous["stop_sequence"]) == int(current["stop_sequence"]):
+            sequence, start, _, departs, can_board, _ = previous
+            next_sequence, end, arrives, _, _, can_alight = current
+            if sequence == next_sequence:
                 raise ValueError(f"Duplicate stop sequence for trip {trip_id!r}.")
-            connections.append(Connection(
-                trip_id, previous["stop_id"], current["stop_id"],
-                _service_minutes(previous["departure_time"]),
-                _service_minutes(current["arrival_time"]),
-                can_board=previous.get("pickup_type", "") in ("", "0"),
-                can_alight=current.get("drop_off_type", "") in ("", "0"),
-            ))
+            connections.append(Connection(trip_id, start, end, parse_time(departs), parse_time(arrives),
+                                          can_board, can_alight))
+        calls.clear()
     return connections

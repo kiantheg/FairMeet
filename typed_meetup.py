@@ -3,12 +3,12 @@
 from collections.abc import Sequence
 from functools import cache
 
-from mta_landmarks import AREAS, mapped_areas, mapped_rider
+from mta_landmarks import mapped_areas, mapped_rider
 from origin_lookup import resolve_origin
 from origin_walks import ENTRANCE_PINS, build_origin_walks
 from planner import MeetingArea, Rider
 from street_walking import StreetWalk
-from valhalla_walks import GROUP_ENDPOINTS, load_group_walks
+from valhalla_walks import load_exit_walks
 
 
 def group_from_origins(
@@ -26,8 +26,7 @@ def group_from_origins(
             points.append(locate(query.strip()))
         except ValueError as error:
             raise ValueError(f"Friend {number}: {error}") from None
-    exits = {door for area in AREAS for door in area.exit_walks if door in GROUP_ENDPOINTS}
-    paths = load_group_walks(origins=exits)
+    paths = load_exit_walks()
     areas = mapped_areas(paths)
     riders = []
     for number, point in enumerate(points, 1):

@@ -1,5 +1,6 @@
 """Scheduled routing. All times in a query use minutes on the same service-day clock."""
 
+from bisect import bisect_left
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
@@ -107,10 +108,16 @@ class Timetable:
         transfer_minutes: Minutes = 2,
         door_links: Iterable[DoorLink] = (),
         platform_transfers: Mapping[tuple[str, str], Minutes] | None = None,
+        same_platform_transfers: Mapping[str, Minutes | None] | None = None,
+        search_window_minutes: Minutes | None = None,
     ) -> None:
         if transfer_minutes < 0:
             raise ValueError("Transfer time must be nonnegative.")
         self._transfer_minutes = transfer_minutes
+        self._search_window = search_window_minutes
+        same_platform_transfers = same_platform_transfers or {}
+        if any(value is not None and value < 0 for value in same_platform_transfers.values()):
+            raise ValueError("Transfer time must be nonnegative.")
         transfer_destinations: dict[str, list[tuple[str, Minutes]]] = {}
         for (source, target), minutes in (platform_transfers or {}).items():
             if minutes < 0 or source == target:
@@ -126,7 +133,9 @@ class Timetable:
             events.append((connection.departs, connection, None))
             if not connection.can_alight:
                 continue
-            events.append((connection.arrives + transfer_minutes, connection, connection.to_stop))
+            same = same_platform_transfers.get(connection.to_stop, transfer_minutes)
+            if same is not None:
+                events.append((connection.arrives + same, connection, connection.to_stop))
             for platform, minutes in transfer_destinations.get(connection.to_stop, ()):
                 events.append((connection.arrives + minutes, connection, platform))
         # A completed transfer at 6:10 is usable by a train departing at 6:10.
@@ -147,6 +156,20 @@ class Timetable:
         A platform key supplies the full endpoint walk directly. Inter-platform
         transfer times cover the whole walk; the same-platform buffer is waiting.
         """
+        if self._search_window:
+            cutoff = meet_by - self._search_window
+            start_index = bisect_left(self._events, (cutoff,))
+            if start_index:
+                result = self._scan(meet_by, access_walks, exit_walks, direct_walk_minutes, start_index)
+                # A ride boarded before the cutoff cannot depart home later.
+                if result is not None and result.leave_at >= cutoff:
+                    return result
+        return self._scan(meet_by, access_walks, exit_walks, direct_walk_minutes, 0)
+
+    def _scan(
+        self, meet_by: Minutes, access_walks: Mapping[str, Minutes], exit_walks: Mapping[str, Minutes],
+        direct_walk_minutes: Minutes | None, start_index: int,
+    ) -> Journey | None:
         access_times, entrances = self._station_access.entrances(access_walks)
         exit_times, exits = self._station_access.exits(exit_walks)
         best_score = None
@@ -159,7 +182,8 @@ class Timetable:
         reached: dict[Connection, _Ride] = {}
         ready_at_stop: dict[str, _Boarding] = {}
         onboard: dict[str, _Ride | None] = {}
-        for time, connection, transfer_platform in self._events:
+        for index in range(start_index, len(self._events)):
+            time, connection, transfer_platform = self._events[index]
             if time > meet_by:
                 break
             if transfer_platform is not None:

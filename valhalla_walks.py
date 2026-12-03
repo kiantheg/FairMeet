@@ -10,7 +10,7 @@ from midtown_walks import (
     CLOCK, JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, PASSAGE_MINUTES, TERMINAL_ENTRANCE,
 )
 from mta_landmarks import (
-    ASTOR_UPTOWN, LUIS_START, MAYA_START, PARK, PARK_DOWNTOWN, PARK_UPTOWN,
+    AREAS, ASTOR_UPTOWN, LUIS_START, MAYA_START, PARK, PARK_DOWNTOWN, PARK_UPTOWN,
     STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN,
 )
 from street_walking import StreetWalk
@@ -75,6 +75,11 @@ def _read_routes(path: Path) -> dict:
 
 def load_jo_walks(path: Path = SAMPLE) -> dict[str, StreetWalk]:
     return jo_walks_from_responses(_read_routes(path))
+
+
+def load_exit_walks() -> dict[str, dict[str, StreetWalk]]:
+    exits = {door for area in AREAS for door in area.exit_walks if door in GROUP_ENDPOINTS}
+    return load_group_walks(origins=exits)
 
 
 def load_group_walks(

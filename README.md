@@ -2,6 +2,29 @@
 
 FairMeet uses scheduled subway and walking times to help friends choose a meetup area. Run the examples with Python 3.10 or newer.
 
+## Try the citywide planner in a browser
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m subway_feed
+.venv/bin/python -m streamlit run app.py --server.address 127.0.0.1
+```
+
+Open the local link printed by Streamlit. The download command refreshes the full MTA supplemented subway schedule in `data/subway.zip`. Run it again to pick up timetable changes. FairMeet reads trips for the selected New York service date. MTA updates the supplemented timetable hourly and includes many planned changes for the coming week. [MTA developer resources](https://www.mta.info/developers)
+
+| Test screen | What you can try |
+| --- | --- |
+| Citywide meetup | Choose three stations across the system. Compare scheduled commitments to the Grand Central clock and the Roscoe Conkling monument. Each trip starts at platform level and includes the modeled exit and final walk. |
+| Station trip | Choose two stations and an arrival deadline. Inspect train lines, transfer stations and times. Enable MTA predictions for a trip running now. |
+| Door-to-door meetup | Enter three addresses, stations or landmarks near the Manhattan 6. This mode uses the bundled December 2 schedule and compares complete subway trips with direct street walks. |
+
+The citywide search includes Staten Island Railway. Trips across disconnected rail networks need another mode, such as a ferry. The station chooser lists lines and GTFS IDs because some stations share names and some complexes have multiple boarding areas. The router uses the MTA’s directed transfer links and minimum times. When a published link connects distinct platforms with a zero minimum, FairMeet allows two minutes to walk between them. Actual station walking times vary.
+
+**Try a transfer.** On December 3, 2026, with an arrival deadline of 6:30 p.m., the downloaded schedule let a rider leave Bedford Av in Brooklyn on the L at 6:13, arrive at Union Square at 6:19, board the 5 at 6:22:30, and reach the Grand Central–42 St platform at 6:26:30. A group meetup at the clock also needs time to exit and walk inside the terminal.
+
+**Live predictions.** The station-trip screen checks the MTA GTFS Realtime feed when you request it. FairMeet matches the line, service date, train run and directional stop, and checks how recently MTA updated the feed. Matched predictions appear beside the schedule. Skipped stops, cancelled trips and unavailable predictions have distinct labels. The trip choice and group rankings use the published timetable. [MTA real-time feeds](https://api.mta.info/) · [MTA subway GTFS Realtime reference](https://www.mta.info/document/134521)
+
 ## Plan from three starting locations
 
 ```sh
