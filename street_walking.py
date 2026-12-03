@@ -4,10 +4,12 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from heapq import heappop, heappush
 
+from service_time import Minutes
+
 
 @dataclass(frozen=True)
 class StreetWalk:
-    minutes: int
+    minutes: Minutes
     nodes: tuple[str, ...]
 
 

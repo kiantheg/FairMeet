@@ -5,7 +5,7 @@ from itertools import groupby
 
 from planner import MeetingArea, Rider, RiderTiming, plan_meetup
 from routing import Connection, Timetable
-from service_time import clock_time
+from service_time import clock_time, duration
 from station_access import DoorLink
 from street_walking import StreetWalk
 
@@ -18,16 +18,17 @@ def print_directions(
     names = platform_names or {}
     print(f"\n{trip.name}'s directions to {area.meeting_point}")
     if walking_path:
-        print(f"  Walk {walking_path.minutes} min | {' → '.join(walking_path.nodes)}")
+        print(f"  Walk {duration(walking_path.minutes, compact=False)} | {' → '.join(walking_path.nodes)}")
     if not journey.legs:
         if walking_path is None:
-            print(f"  Walk directly to the meeting point ({trip.travel_minutes} min).")
+            print(f"  Walk directly to the meeting point ({duration(trip.travel_minutes, compact=False)}).")
         return
     if journey.entrance:
         entry = journey.entrance
         if walking_path is None:
-            print(f"  Walk {entry.street_minutes} min to {entry.door}.")
-        print(f"  Allow {entry.station_minutes} min inside to {names.get(entry.platform, entry.platform)}.")
+            print(f"  Walk {duration(entry.street_minutes, compact=False)} to {entry.door}.")
+        print(f"  Allow {duration(entry.station_minutes, compact=False)} inside to "
+              f"{names.get(entry.platform, entry.platform)}.")
     for train, legs in groupby(journey.legs, key=lambda leg: leg.trip_id):
         run = list(legs)
         first, last = run[0], run[-1]
@@ -37,8 +38,8 @@ def print_directions(
     if journey.exit:
         exit_walk = journey.exit
         print(f"  From {names.get(exit_walk.platform, exit_walk.platform)}, "
-              f"walk {exit_walk.station_minutes} min inside "
-              f"to {exit_walk.door}, then {exit_walk.street_minutes} min to {area.meeting_point}.")
+              f"walk {duration(exit_walk.station_minutes, compact=False)} inside to {exit_walk.door}, "
+              f"then {duration(exit_walk.street_minutes, compact=False)} to {area.meeting_point}.")
 
 
 def main() -> None:

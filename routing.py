@@ -1,6 +1,6 @@
 """Scheduled routing. All times in a query use minutes on the same service-day clock."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
 
 from service_time import Minutes
@@ -38,7 +38,7 @@ class Arrival:
 
 
 def can_continue(
-    incoming: Leg | Connection, next_leg: Leg | Connection, transfer_minutes: int
+    incoming: Leg | Connection, next_leg: Leg | Connection, transfer_minutes: Minutes
 ) -> bool:
     """For legs meeting at one stop, is there enough time between the trains?"""
     ready_to_board = incoming.arrives
@@ -104,14 +104,14 @@ class Timetable:
         self,
         connections: Iterable[Connection],
         *,
-        transfer_minutes: int = 2,
+        transfer_minutes: Minutes = 2,
         door_links: Iterable[DoorLink] = (),
-        platform_transfers: dict[tuple[str, str], int] | None = None,
+        platform_transfers: Mapping[tuple[str, str], Minutes] | None = None,
     ) -> None:
         if transfer_minutes < 0:
             raise ValueError("Transfer time must be nonnegative.")
         self._transfer_minutes = transfer_minutes
-        transfer_destinations: dict[str, list[tuple[str, int]]] = {}
+        transfer_destinations: dict[str, list[tuple[str, Minutes]]] = {}
         for (source, target), minutes in (platform_transfers or {}).items():
             if minutes < 0 or source == target:
                 raise ValueError("An inter-platform walk needs two distinct platforms and nonnegative minutes.")
@@ -137,9 +137,9 @@ class Timetable:
         self,
         *,
         meet_by: Minutes,
-        access_walks: dict[str, int],
-        exit_walks: dict[str, int],
-        direct_walk_minutes: int | None = None,
+        access_walks: Mapping[str, Minutes],
+        exit_walks: Mapping[str, Minutes],
+        direct_walk_minutes: Minutes | None = None,
     ) -> Journey | None:
         """Prefer latest departure, then earliest actual arrival, then least walking.
 

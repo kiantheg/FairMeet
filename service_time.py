@@ -19,9 +19,11 @@ def local_clock(value: str) -> Minutes:
     return parsed.hour * 60 + parsed.minute + Fraction(parsed.second, 60)
 
 
-def duration(minutes: Minutes) -> str:
+def duration(minutes: Minutes, *, compact: bool = True) -> str:
     whole, seconds = divmod(int(minutes * 60), 60)
-    return f"{whole}m {seconds}s" if seconds else f"{whole}m"
+    minute_unit, second_unit = ("m", "s") if compact else (" min", " sec")
+    rendered = f"{whole}{minute_unit}"
+    return f"{rendered} {seconds}{second_unit}" if seconds else rendered
 
 
 def clock_time(service_minute: Minutes) -> str:

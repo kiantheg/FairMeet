@@ -2,6 +2,23 @@
 
 FairMeet uses scheduled subway and walking times to help friends choose a meetup area. Run the examples with Python 3.10 or newer.
 
+## Compare Jo’s mapped walk with the 6 train
+
+```sh
+python3 mta_group_demo.py --valhalla --rider Jo --meet-by 18:31
+```
+
+For the December 2 schedule, the saved Valhalla routes put Jo **1m 36s** from the downtown stairs at Lexington and E 51st St, **3m 10s** from the elevator on E 52nd St, and **11m 53s** from Grand Central’s E 42nd St entrance on the outdoor route via Lexington. Each estimate starts on the Park Avenue sidewalk outside St. Bart’s. The subway doors use public MTA entrance and station records. [Park Avenue sidewalk](https://www.openstreetmap.org/way/1111970561) · [MTA entrance inventory](https://data.ny.gov/d/i9wp-a4ja) · [MTA station access](https://www.mta.info/accessibility/stations)
+
+| Jo’s option for 6:31 p.m. | Leave the steps | Reach the Main Concourse clock |
+| --- | ---: | ---: |
+| Take the downtown 6 via the E 51st St stairs | 6:17:24 | 6:29:00 |
+| Walk via Lexington Ave and E 42nd St | 6:17:07 | 6:31:00 |
+
+The train lets Jo leave **17 seconds later**. That margin depends on walking and station estimates. The direct walk includes two minutes from the exterior door to the clock. The provider’s unconstrained route passed through the terminal underground on the way to the exterior door. To model an outdoor approach, the saved request passes through the sidewalk at Lexington and E 42nd St before entering the terminal. Other terminal entrances could give Jo a different result. [Surface waypoint](https://www.openstreetmap.org/node/10168841827) · [Terminal street entrance](https://www.openstreetmap.org/node/3842788780)
+
+The command replays three saved pedestrian responses offline and rounds each outdoor duration up to the next whole second when needed. The remaining riders, Jo’s direct park walk, and station interiors use the demo’s existing estimates. To refresh the snapshot from the public Valhalla service, run `python3 -m samples.fetch_jo_walks`. Refresh sends only the fixed public landmarks in the example. Routing data © OpenStreetMap contributors, available under the Open Database License. [Valhalla pedestrian routing](https://valhalla.github.io/valhalla/api/route/api-reference/) · [Public demo service](https://valhalla.github.io/valhalla/start/introduction/) · [OpenStreetMap attribution and license](https://www.openstreetmap.org/copyright)
+
 ## Compare three friends on the real 6 schedule
 
 ```sh

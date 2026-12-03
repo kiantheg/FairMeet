@@ -1,7 +1,9 @@
 """Combine street walks with known paths between station doors and platforms."""
 
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+
+from service_time import Minutes
 
 
 @dataclass(frozen=True)
@@ -10,8 +12,8 @@ class DoorLink:
 
     door: str
     platform: str
-    entry_minutes: int | None = None
-    exit_minutes: int | None = None
+    entry_minutes: Minutes | None = None
+    exit_minutes: Minutes | None = None
 
     def __post_init__(self) -> None:
         for minutes in (self.entry_minutes, self.exit_minutes):
@@ -23,11 +25,11 @@ class DoorLink:
 class DoorWalk:
     door: str
     platform: str
-    street_minutes: int
-    station_minutes: int
+    street_minutes: Minutes
+    station_minutes: Minutes
 
     @property
-    def minutes(self) -> int:
+    def minutes(self) -> Minutes:
         return self.street_minutes + self.station_minutes
 
 
@@ -45,18 +47,18 @@ class StationAccess:
             if link.platform in self._platforms:
                 self._by_door.setdefault(link.door, []).append(link)
 
-    def entrances(self, walks: dict[str, int]) -> tuple[dict[str, int], dict[str, DoorWalk]]:
+    def entrances(self, walks: Mapping[str, Minutes]) -> tuple[dict[str, Minutes], dict[str, DoorWalk]]:
         """Find the quickest walk from an origin to each boarding platform."""
         return self._resolve(walks, entering=True)
 
-    def exits(self, walks: dict[str, int]) -> tuple[dict[str, int], dict[str, DoorWalk]]:
+    def exits(self, walks: Mapping[str, Minutes]) -> tuple[dict[str, Minutes], dict[str, DoorWalk]]:
         """Find the quickest walk from each alighting platform to one meeting point."""
         return self._resolve(walks, entering=False)
 
     def _resolve(
-        self, walks: dict[str, int], *, entering: bool,
-    ) -> tuple[dict[str, int], dict[str, DoorWalk]]:
-        times: dict[str, int] = {}
+        self, walks: Mapping[str, Minutes], *, entering: bool,
+    ) -> tuple[dict[str, Minutes], dict[str, DoorWalk]]:
+        times: dict[str, Minutes] = {}
         best_doors: dict[str, DoorWalk] = {}
         for node, minutes in walks.items():
             if minutes < 0:

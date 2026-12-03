@@ -1,6 +1,6 @@
 """Compare scheduled door-to-meeting-point journeys for one group."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 
 from ranking import rank_areas
@@ -13,8 +13,8 @@ class Rider:
     """Access walks reach street doors or go all the way to a named platform."""
 
     name: str
-    access_walks: dict[str, int]
-    direct_walks: dict[str, int] = field(default_factory=dict)  # Area -> minutes.
+    access_walks: Mapping[str, Minutes]
+    direct_walks: Mapping[str, Minutes] = field(default_factory=dict)  # Area -> minutes.
 
 
 @dataclass(frozen=True)
@@ -23,7 +23,7 @@ class MeetingArea:
 
     name: str
     meeting_point: str
-    exit_walks: dict[str, int]
+    exit_walks: Mapping[str, Minutes]
 
 
 @dataclass(frozen=True)

@@ -4,6 +4,7 @@ from midtown_walks import (
     CLOCK, JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, PASSAGE_MINUTES, midtown_streets,
 )
 from planner import MeetingArea, Rider
+from service_time import Minutes
 from station_access import DoorLink
 from street_walking import StreetWalk
 
@@ -34,7 +35,7 @@ def group_riders(jo_paths: dict[str, StreetWalk]) -> tuple[Rider, ...]:
     # Jo's map covers two subway doors and the clock. The park walk is still a separate estimate.
     access = {door: jo_paths[door].minutes for door in (LEX_DOWNTOWN, LEX_ELEVATOR)
               if door in jo_paths}
-    direct = {PARK.name: 35}
+    direct: dict[str, Minutes] = {PARK.name: 35}
     if CLOCK in jo_paths:
         direct[TERMINAL.name] = jo_paths[CLOCK].minutes
     return maya, luis, Rider("Jo", access, direct)
