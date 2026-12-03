@@ -1,6 +1,7 @@
 """Interactive NYC transit atlas and private, opt-in rider maps."""
 
 from functools import cache
+from math import ceil
 from pathlib import Path
 
 import streamlit as st
@@ -27,7 +28,7 @@ def show_city_map(*, key="city-map"):
 
 
 def show_route_map(network, result, meeting, nearby=(), *, recommendations=(), private_rider=None,
-                   origins=None, key="route-map"):
+                   origins=None, venue=None, venue_walk=None, key="route-map"):
     # Changing the venue list only updates pins. Private route geometry lives for this session's active view.
     view = (meeting.id, meeting.point, private_rider, (origins or {}).get(private_rider))
     cached = st.session_state.get("route_map_layers")
@@ -35,6 +36,11 @@ def show_route_map(network, result, meeting, nearby=(), *, recommendations=(), p
         layers = journey_layers(network, result, meeting, private_rider=private_rider, origins=origins)
         cached = st.session_state["route_map_layers"] = (result, view, layers)
     trip_markers, paths = cached[2]
-    data = dict(area=meeting.id, center=meeting.point, private=private_rider, paths=paths,
-                markers=place_markers(meeting, recommendations, nearby) + trip_markers)
+    onward = None
+    if venue:
+        onward = dict(id=venue.id, point=venue.point, title=venue.name)
+        if venue_walk is not None:
+            onward.update(points=venue_walk.points, detail=f"{ceil(venue_walk.seconds / 60)} min · {venue_walk.meters:,} m")
+    data = dict(area=meeting.id, center=meeting.point, private=private_rider, paths=paths, onward=onward,
+                markers=place_markers(meeting, recommendations, nearby, venue) + trip_markers)
     return _component()(key=key, data=data)

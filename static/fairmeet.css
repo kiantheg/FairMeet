@@ -81,3 +81,10 @@
   [data-testid="stForm"] [data-testid="stHorizontalBlock"] { flex-wrap: nowrap; gap: .6rem; }
   [data-testid="stForm"] [data-testid="stColumn"] { min-width: 0; flex: 1 1 0; }
 }
+.st-key-walk-together { padding: 15px 17px; border: 1px solid #9fcbc0; border-radius: 12px; background: #f1f7f3; }
+.st-key-walk-together h3 { padding: 0; font-size: 1.2rem; }
+.fm-walk-row { display: grid; gap: .2rem; padding: .5rem 0; border-top: 1px solid #ccded4; }
+.fm-walk-row strong { font-size: 1.05rem; }
+.fm-walk-row span, .fm-walk-steps { font-size: .9rem; }
+.fm-walk-steps { padding-left: 1.35rem; }
+.fm-walk-steps li { padding-bottom: .4rem; }

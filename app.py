@@ -2,7 +2,6 @@
 
 from datetime import datetime, timedelta
 from html import escape
-from itertools import groupby
 from pathlib import Path
 from urllib.parse import urlencode, urlsplit
 from zipfile import BadZipFile
@@ -11,13 +10,13 @@ from zoneinfo import ZoneInfo
 import streamlit as st
 
 from address_input import address_field
-from city_walks import _km
+from city_walks import _km, public_venue_walk
 from citywide_meetup import address_meetup
 from citywide_transit import load_subway_network
 from route_map import show_city_map, show_route_map
-from realtime import service_day_start
 from service_time import duration
 from subway_feed import SUBWAY_FEED, ensure_schedule
+from trip_guide import show_trips
 from venues import NEARBY_RADIUS_KM
 
 
@@ -28,43 +27,6 @@ PAGE_SIZE = 6
 @st.cache_resource(max_entries=1, show_spinner=False)
 def city_schedule(day, include_previous_evening, modified_ns):
     return load_subway_network(SUBWAY_FEED, day, include_previous_evening=include_previous_evening)
-
-
-def train_name(network, run):
-    return network.route_names[network.trip_routes[run]]
-
-
-def show_directions(trip, area, network, clock, updated_runs):
-    journey = trip.journey
-    with st.expander(f"{trip.name} · directions"):
-        if not journey.legs:
-            st.write(f"Walk {duration(trip.travel_minutes)} to {area.meeting_point}.")
-            return
-        if journey.entrance:
-            entry = journey.entrance
-            st.write(f"Walk {duration(entry.street_minutes)} to {entry.door}. "
-                     f"Allow {duration(entry.station_minutes)} to reach the boarding area.")
-        previous = None
-        for train, legs in groupby(journey.legs, key=lambda leg: leg.trip_id):
-            run = list(legs)
-            first, last = run[0], run[-1]
-            board = network.stop_names[first.from_stop]
-            alight = network.stop_names[last.to_stop]
-            if previous and previous.to_stop != first.from_stop:
-                st.write(f"Transfer from {network.stop_names[previous.to_stop]} to {board}. "
-                         f"Allow {duration(network.timetable.transfer_time(previous.to_stop, first.from_stop))}.")
-            headsign = network.trip_headsigns.get(train)
-            label = train_name(network, train) + (f" toward {headsign}" if headsign else "")
-            st.write(f"Board {label} at {board} at {clock(first.departs)}. Get off at {alight} at {clock(last.arrives)}.")
-            if network.trip_routes[train] == "SIF":
-                st.caption("NYC DOT ferry schedule")
-            else:
-                st.caption("MTA update applied to this train" if train in updated_runs else "Published MTA schedule")
-            previous = last
-        if journey.exit:
-            exit_walk = journey.exit
-            st.write(f"Allow {duration(exit_walk.station_minutes)} to reach {exit_walk.door}, "
-                     f"then walk {duration(exit_walk.street_minutes)} to {area.meeting_point}.")
 
 
 def venue_info(venue):
@@ -106,9 +68,11 @@ def select_area(area_id):
     st.session_state.private_view = "Group map"
     st.session_state.nearby_query = ""
     st.session_state.nearby_page = 0
+    clear_walks()
 
 
 def new_meetup():
+    clear_walks()
     for key in ("saved_meetup", "selected_area", "private_view", "nearby_page", "nearby_query",
                 "nearby_kind", "nearby_order", "route_map_layers"):
         st.session_state.pop(key, None)
@@ -118,7 +82,74 @@ def set_page(page=0):
     st.session_state.nearby_page = page
 
 
-def browse_places(area, meetup):
+def clear_walks():
+    st.session_state.pop("venue_walks", None)
+    st.session_state.pop("requested_walk", None)
+
+
+def request_walk(venue_id):
+    st.session_state.requested_walk = venue_id
+    st.session_state.private_view = "Group map"
+
+
+def checked_walks(area, meetup):
+    """Remember the two most recently inspected walks for this area and browser session."""
+    walks = st.session_state.get("venue_walks", {})
+    venue_id = st.session_state.pop("requested_walk", None)
+    if venue_id is None or venue_id not in meetup.nearby[area.id]:
+        return walks
+    route = walks.pop(venue_id, None)
+    if route is None or isinstance(route, str):
+        try:
+            with st.spinner("Finding the walking route…"):
+                route = public_venue_walk(area.point, meetup.venues[venue_id].point)
+        except ValueError as error:
+            route = str(error)
+    walks[venue_id] = route
+    if len(walks) > 2:
+        del walks[next(iter(walks))]
+    st.session_state.venue_walks = walks
+    return walks
+
+
+def show_walk_comparison(walks, venues, deadline):
+    if not walks:
+        return
+    selected = next(reversed(walks))
+    with st.container(key="walk-together"):
+        st.html('<h3 id="venue-walk">Walk together</h3>')
+        st.caption(f"From the meeting point at {deadline.strftime('%I:%M %p %Z').lstrip('0')}. "
+                   "Walking estimates are rounded up to the next minute.")
+        for venue_id, route in reversed(walks.items()):
+            venue = venues[venue_id]
+            if isinstance(route, str):
+                st.warning(f"{venue.name} · {route}")
+                st.button("Retry walk", key=f"retry-{venue_id}", on_click=request_walk, args=(venue_id,))
+                continue
+            minutes = (route.seconds + 59) // 60
+            arrival = datetime.fromtimestamp(deadline.timestamp() + minutes * 60, NYC)
+            stamp = arrival.strftime("%I:%M %p").lstrip("0")
+            if arrival.date() != deadline.date():
+                stamp = f"{arrival:%a} {stamp}"
+            if arrival.utcoffset() != deadline.utcoffset():
+                stamp += f" {arrival:%Z}"
+            distance = f"{route.meters:,} m" if route.meters < 1000 else f"{route.meters / 1000:.1f} km"
+            name = escape(venue.name)
+            note = "At the meeting point" if not route.seconds else f"{minutes} min walk · {distance}"
+            if venue_id == selected:
+                note += ' · <a href="#meetup-map">View on map</a>'
+            st.html(f'<div class="fm-walk-row"><strong>{name}</strong><span>{note}</span>'
+                    f'<span>Arrive around <b>{stamp}</b></span></div>')
+            if venue_id != selected:
+                st.button("Show this route", key=f"compare-{venue_id}", on_click=request_walk, args=(venue_id,))
+        route = walks[selected]
+        if not isinstance(route, str) and route.instructions:
+            with st.expander(f"Walking directions to {venues[selected].name}"):
+                st.html("<ol class='fm-walk-steps'>" + "".join(f"<li>{escape(step)}</li>" for step in route.instructions) + "</ol>")
+        st.button("Clear walks", on_click=clear_walks)
+
+
+def browse_places(area, meetup, selected_walk):
     st.html(f'<h2 class="fm-panel-title" id="nearby-places">Places near {escape(area.name)}</h2>')
     places = [meetup.venues[key] for key in meetup.nearby[area.id]]
     if not places:
@@ -148,8 +179,12 @@ def browse_places(area, meetup):
     for venue in visible:
         meters = round(_km(area.point, venue.point) * 100) * 10
         hours = " · Listed open at meetup" if venue.open_at_meetup else ""
+        active = venue.id == selected_walk
+        walk_link = '<p><a href="#venue-walk">See walk details ↑</a></p>' if active else ""
         st.html(f'<article class="fm-venue fm-nearby"><span class="fm-kind">{escape(venue.kind)} · '
-                f'{meters:,} m away{hours}</span>{venue_info(venue)}</article>')
+                f'{meters:,} m away{hours}</span>{venue_info(venue)}{walk_link}</article>')
+        st.button("Walk selected" if active else "Check walk", key=f"walk-{venue.id}", disabled=active,
+                  on_click=request_walk, args=(venue.id,))
     if len(matches) > PAGE_SIZE:
         previous, following = st.columns(2)
         previous.button("Previous places", key="nearby_previous", disabled=page == 0,
@@ -157,41 +192,6 @@ def browse_places(area, meetup):
         following.button("Next places", key="nearby_next", disabled=start + len(visible) == len(matches),
                          on_click=set_page, args=(page + 1,))
     return visible
-
-
-def show_trips(result, first_pick, network, deadline, updated_runs):
-    start = service_day_start(deadline.date())
-
-    def clock(minutes):
-        instant = datetime.fromtimestamp(start + int(minutes * 60), NYC)
-        stamp = instant.strftime("%I:%M:%S %p" if instant.second else "%I:%M %p").lstrip("0")
-        return f"{instant:%b %d}, {stamp}" if instant.date() != deadline.date() else stamp
-
-    st.subheader("Each friend’s trip", anchor=False)
-    if len(result.trips) > 1:
-        longest = ", ".join(t.name for t in result.trips if t.commitment_minutes == result.longest_commitment)
-        if result.gap_minutes:
-            st.write(f"Longest commitment · {longest}, **{duration(result.longest_commitment)}**. "
-                     f"That’s **{duration(result.gap_minutes)}** longer than the shortest.")
-        else:
-            st.write(f"Everyone commits **{duration(result.longest_commitment)}**.")
-        if not result.meets_target:
-            st.caption(f"This exceeds the group’s {result.target_gap_minutes}-minute target gap.")
-    rows = []
-    for trip, baseline in zip(result.trips, first_pick.trips):
-        journey = trip.journey
-        modes = [train_name(network, train) for train, _ in groupby(journey.legs, key=lambda leg: leg.trip_id)]
-        row = {"Friend": trip.name, "Route": " → ".join(modes) or "Walk", "Leave": clock(journey.leave_at),
-               "Arrive": clock(journey.arrive_at), "Travel": duration(trip.travel_minutes),
-               "Early": duration(trip.early_minutes), "Commitment": duration(trip.commitment_minutes)}
-        if first_pick is not result:
-            delta = trip.commitment_minutes - baseline.commitment_minutes
-            row["vs. first pick"] = ("+" if delta > 0 else "−" if delta < 0 else "") + duration(abs(delta))
-        rows.append(row)
-    st.dataframe(rows, hide_index=True)
-    st.caption("Commitment includes traveling and arriving early. All times are local to New York.")
-    for trip in result.trips:
-        show_directions(trip, result.area, network, clock, updated_runs)
 
 
 def show_results(meetup, network, deadline, refreshed):
@@ -238,9 +238,14 @@ def show_results(meetup, network, deadline, refreshed):
                f"{'point' if meetup.routed_count == 1 else 'points'}.")
     result = next(item for item in meetup.results if item.area.name == selected)
     area = meetup.areas[selected]
+    walks = checked_walks(area, meetup)
+    selected_walk = next(reversed(walks), None)
+    venue = meetup.venues.get(selected_walk)
+    route = walks.get(selected_walk)
     map_panel, browser = st.columns((1.4, 1), gap="large")
     with browser, st.container(key="nearby-browser"):
-        nearby = browse_places(area, meetup)
+        show_walk_comparison(walks, meetup.venues, deadline)
+        nearby = browse_places(area, meetup, selected_walk)
         if "Foursquare" in meetup.source:
             st.caption("[Powered by Foursquare](https://foursquare.com/)")
         if meetup.notice:
@@ -253,7 +258,8 @@ def show_results(meetup, network, deadline, refreshed):
                                 format_func=lambda name: name if name == "Group map" else f"{name} · private route")
             private = view if view != "Group map" else None
             show_route_map(network, result, area, nearby, recommendations=recommendations, private_rider=private,
-                           origins={private: meetup.origins[private]} if private else None)
+                           origins={private: meetup.origins[private]} if private else None,
+                           venue=venue, venue_walk=None if isinstance(route, str) else route)
             st.caption("Showing this friend’s starting location." if private else
                        "Starting locations are hidden. Select a friend for their private route.")
         show_trips(result, meetup.results[0], network, deadline, meetup.updated_runs)
