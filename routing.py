@@ -1,17 +1,14 @@
 """Scheduled routing. All times in a query use minutes on the same service-day clock."""
 
-from collections.abc import Iterable
+from bisect import bisect_left
+from collections import defaultdict
+from collections.abc import Iterable, Mapping, Sequence
+from copy import copy
 from dataclasses import dataclass
+from heapq import merge
 
 from service_time import Minutes
 from station_access import DoorLink, DoorWalk, StationAccess
-
-
-@dataclass(frozen=True)
-class Leg:
-    trip_id: str
-    departs: int
-    arrives: int
 
 
 @dataclass(frozen=True)
@@ -29,43 +26,6 @@ class Connection:
     def __post_init__(self) -> None:
         if self.arrives <= self.departs:
             raise ValueError("A connection must arrive after it departs.")
-
-
-@dataclass(frozen=True)
-class Arrival:
-    final_trip_id: str
-    at_meeting_point: int
-
-
-def can_continue(
-    incoming: Leg | Connection, next_leg: Leg | Connection, transfer_minutes: int
-) -> bool:
-    """For legs meeting at one stop, is there enough time between the trains?"""
-    ready_to_board = incoming.arrives
-    if incoming.trip_id != next_leg.trip_id:
-        ready_to_board += transfer_minutes
-    return ready_to_board <= next_leg.departs
-
-
-def route_via_junction(
-    *,
-    leave_origin: int,
-    walk_to_platform: int,
-    incoming: Leg,
-    onward: list[Leg],
-    transfer_minutes: int,
-    walk_to_meeting_point: int,
-) -> Arrival:
-    """Return the earliest arrival using the given incoming leg and common exit."""
-    if leave_origin + walk_to_platform > incoming.departs:
-        raise ValueError("The rider cannot reach the incoming train in time.")
-
-    feasible = [leg for leg in onward if can_continue(incoming, leg, transfer_minutes)]
-    if not feasible:
-        raise ValueError("No onward train is reachable.")
-
-    best = min(feasible, key=lambda leg: leg.arrives)
-    return Arrival(best.trip_id, best.arrives + walk_to_meeting_point)
 
 
 @dataclass(frozen=True)
@@ -104,42 +64,79 @@ class Timetable:
         self,
         connections: Iterable[Connection],
         *,
-        transfer_minutes: int = 2,
+        transfer_minutes: Minutes = 2,
         door_links: Iterable[DoorLink] = (),
-        platform_transfers: dict[tuple[str, str], int] | None = None,
+        platform_transfers: Mapping[tuple[str, str], Minutes] | None = None,
+        same_platform_transfers: Mapping[str, Minutes | None] | None = None,
+        search_window_minutes: Minutes | None = None,
     ) -> None:
         if transfer_minutes < 0:
             raise ValueError("Transfer time must be nonnegative.")
         self._transfer_minutes = transfer_minutes
-        transfer_destinations: dict[str, list[tuple[str, int]]] = {}
+        self._search_window = search_window_minutes
+        self.not_before: Minutes | None = None
+        self._same_transfers = dict(same_platform_transfers or {})
+        if any(value is not None and value < 0 for value in self._same_transfers.values()):
+            raise ValueError("Transfer time must be nonnegative.")
+        self._transfers: dict[str, dict[str, Minutes]] = {}
         for (source, target), minutes in (platform_transfers or {}).items():
             if minutes < 0 or source == target:
                 raise ValueError("An inter-platform walk needs two distinct platforms and nonnegative minutes.")
-            transfer_destinations.setdefault(source, []).append((target, minutes))
+            self._transfers.setdefault(source, {})[target] = minutes
 
         events = []
+        runs = defaultdict(list)
         platforms = set()
         for connection in connections:
+            runs[connection.trip_id].append(connection)
+            events.extend(self._ride_events(connection))
             platforms.update((connection.from_stop, connection.to_stop))
-            # A departure has no transfer destination. Every other event makes
-            # this ride available to someone boarding at the indicated platform.
-            events.append((connection.departs, connection, None))
-            if not connection.can_alight:
-                continue
-            events.append((connection.arrives + transfer_minutes, connection, connection.to_stop))
-            for platform, minutes in transfer_destinations.get(connection.to_stop, ()):
-                events.append((connection.arrives + minutes, connection, platform))
-        # A completed transfer at 6:10 is usable by a train departing at 6:10.
-        self._events = sorted(events, key=lambda event: (event[0], event[2] is None))
+        self.runs = {tid: tuple(sorted(legs, key=lambda c: c.departs)) for tid, legs in runs.items()}
+        events.sort(key=self._event_order)
+        self._events = events
         self._station_access = StationAccess(door_links, platforms)
+
+    @staticmethod
+    def _event_order(event):
+        # A completed transfer at 6:10 is usable by a train departing at 6:10.
+        return event[0], event[2] is None
+
+    def transfer_time(self, source: str, target: str) -> Minutes | None:
+        if source == target:
+            return self._same_transfers.get(source, self._transfer_minutes)
+        return self._transfers.get(source, {}).get(target)
+
+    def _ride_events(self, connection: Connection):
+        yield connection.departs, connection, None
+        if connection.can_alight:
+            stop = connection.to_stop
+            same = self.transfer_time(stop, stop)
+            if same is not None:
+                yield connection.arrives + same, connection, stop
+            for platform, minutes in self._transfers.get(stop, {}).items():
+                yield connection.arrives + minutes, connection, platform
+
+    def with_updates(
+        self, replacements: Mapping[str, Sequence[Connection]], *, not_before: Minutes | None,
+    ) -> "Timetable":
+        """Share station access and unchanged events with the service-day timetable."""
+        result = copy(self)
+        result.not_before = not_before
+        if replacements:
+            result.runs = {**self.runs, **replacements}
+            unchanged = (event for event in self._events if event[1].trip_id not in replacements)
+            changed = [event for run in replacements.values() for c in run for event in self._ride_events(c)]
+            changed.sort(key=self._event_order)
+            result._events = list(merge(unchanged, changed, key=self._event_order))
+        return result
 
     def arrive_by(
         self,
         *,
         meet_by: Minutes,
-        access_walks: dict[str, int],
-        exit_walks: dict[str, int],
-        direct_walk_minutes: int | None = None,
+        access_walks: Mapping[str, Minutes],
+        exit_walks: Mapping[str, Minutes],
+        direct_walk_minutes: Minutes | None = None,
     ) -> Journey | None:
         """Prefer latest departure, then earliest actual arrival, then least walking.
 
@@ -147,6 +144,25 @@ class Timetable:
         A platform key supplies the full endpoint walk directly. Inter-platform
         transfer times cover the whole walk; the same-platform buffer is waiting.
         """
+        start = 0
+        if self.not_before is not None:
+            if meet_by < self.not_before:
+                return None
+            start = bisect_left(self._events, (self.not_before,))
+        if self._search_window:
+            cutoff = meet_by - self._search_window
+            start_index = bisect_left(self._events, (cutoff,))
+            if start_index > start:
+                result = self._scan(meet_by, access_walks, exit_walks, direct_walk_minutes, start_index)
+                # A ride boarded before the cutoff cannot depart home later.
+                if result is not None and result.leave_at >= cutoff:
+                    return result
+        return self._scan(meet_by, access_walks, exit_walks, direct_walk_minutes, start)
+
+    def _scan(
+        self, meet_by: Minutes, access_walks: Mapping[str, Minutes], exit_walks: Mapping[str, Minutes],
+        direct_walk_minutes: Minutes | None, start_index: int,
+    ) -> Journey | None:
         access_times, entrances = self._station_access.entrances(access_walks)
         exit_times, exits = self._station_access.exits(exit_walks)
         best_score = None
@@ -159,7 +175,8 @@ class Timetable:
         reached: dict[Connection, _Ride] = {}
         ready_at_stop: dict[str, _Boarding] = {}
         onboard: dict[str, _Ride | None] = {}
-        for time, connection, transfer_platform in self._events:
+        for index in range(start_index, len(self._events)):
+            time, connection, transfer_platform = self._events[index]
             if time > meet_by:
                 break
             if transfer_platform is not None:
@@ -183,7 +200,7 @@ class Timetable:
             if (
                 through
                 and through.connection.to_stop == connection.from_stop
-                and can_continue(through.connection, connection, self._transfer_minutes)
+                and through.connection.arrives <= connection.departs
             ):
                 options.append(_Boarding(through.boarding.leave_at, through.boarding.walked, through))
             transfer = ready_at_stop.get(connection.from_stop)
@@ -203,7 +220,8 @@ class Timetable:
                 if arrival <= meet_by and (best_score is None or score > best_score):
                     best_score, best_ride = score, ride
 
-        if best_score is None:
+        # If even the latest departure is too early, every other candidate is too early.
+        if best_score is None or (self.not_before is not None and best_score[0] < self.not_before):
             return None
         legs = []
         while best_ride is not None:
