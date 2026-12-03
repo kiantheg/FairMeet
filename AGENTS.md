@@ -17,13 +17,8 @@ FairMeet helps three friends choose an NYC subway meetup area where there is a r
 - Show up to three distinct areas. Include a specific public meeting point, individual times, concrete places to eat or get coffee, and the tradeoff. In the example, Union Square comes first for balance. Essex gives Jo a 16-minute saving and offers different dinner choices. If every worthwhile area misses the target, show the best available one and identify the longest commitment and its gap from the shortest.
 - Share the meeting point and useful trip details. Keep exact origins out of shared results and persistent storage.
 
-## First Python milestone
+## Routing regressions
 
-Use the invented timetable in `tests/FirstRoutingTest.java` as a reference. Start with one rider, one junction, and one destination. Maya leaves at 6:00, walks four minutes to train A1, and reaches Junction aboard it at 6:08. Changing trains takes two minutes. Both onward services reach the same exit, a four-minute walk from the meeting point.
+Keep the original transfer example in `tests/test_arrive_by.py` running through the same router as the app. Maya reaches Junction on A1 at 6:08. With a two-minute transfer she misses B1 at 6:09, catches B2 at 6:10, and reaches the meeting point at 6:30. Changing only B1’s trip ID to A1 lets her stay aboard and arrive at 6:24.
 
-| Service departing Junction at 6:09 | Expected journey |
-| --- | --- |
-| A different train, B1 | Maya misses B1 and can board B2 at 6:10 exactly. B2 reaches the exit at 6:26. She reaches the meeting point at 6:30. |
-| A1 continuing on the same run | Maya stays aboard A1 through the 6:09 departure. A1 reaches the exit at 6:20. She reaches the meeting point at 6:24. |
-
-Change only the 6:09 service's trip ID between the cases. Use Python's standard `unittest` to check both the train taken and arrival time at the meeting point. Run `python3 -m unittest discover -s tests -v` from the repository root. The milestone is complete when both tests pass and the owner can explain the six-minute difference. Three-person ranking follows this exercise.
+Run `.venv/bin/python -m unittest discover -s tests -v` from the repository root to include the Streamlit and realtime checks.

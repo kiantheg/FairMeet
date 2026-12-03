@@ -9,8 +9,7 @@ from urllib.request import Request, urlopen
 
 from corridor_places import PUBLIC_PINS
 from gtfs import corridor_stops
-from midtown_walks import JO_START, TERMINAL_ENTRANCE
-from mta_landmarks import LUIS_START, MAYA_START, PARK
+from mta_landmarks import JO_START, LUIS_START, MAYA_START, PARK, TERMINAL_ENTRANCE
 from origin_walks import ENTRANCE_PINS, TYPED_DOOR_LINKS
 
 
@@ -96,10 +95,13 @@ def resolve_origin(query: str) -> tuple[float, float]:
             features = json.load(response)["features"]
         for feature in features:
             props, geometry = feature["properties"], feature["geometry"]
-            borough = props.get("borough")
-            if borough not in BOROUGHS or geometry["type"] != "Point":
+            if not isinstance(props, dict) or not isinstance(geometry, dict):
                 continue
-            if _matches(text, props["name"], borough, props.get("postalcode", "")):
+            name = props.get("name")
+            borough = props.get("borough")
+            if not isinstance(name, str) or borough not in BOROUGHS or geometry.get("type") != "Point":
+                continue
+            if _matches(text, name, borough, props.get("postalcode", "")):
                 lon, lat = geometry["coordinates"]
                 if 40.47 <= lat <= 40.93 and -74.27 <= lon <= -73.69:
                     points.add((lat, lon))

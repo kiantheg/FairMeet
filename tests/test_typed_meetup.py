@@ -6,9 +6,12 @@ from contextlib import redirect_stderr, redirect_stdout
 from unittest.mock import patch
 
 import typed_meetup
-from midtown_walks import CLOCK, JO_START, PASSAGE_MINUTES, TERMINAL_ENTRANCE
-from mta_group_demo import SAMPLE_DATE, SAMPLE_FEED, load_group_timetable, main
-from mta_landmarks import LUIS_START, MAYA_START, PARK, STAIRS_33_UPTOWN, TERMINAL
+from gtfs import CORRIDOR_SAMPLE
+from mta_group_demo import main
+from mta_landmarks import (
+    CLOCK, JO_START, LUIS_START, MAYA_START, PARK, PASSAGE_MINUTES, SAMPLE_DATE, STAIRS_33_UPTOWN,
+    TERMINAL, TERMINAL_ENTRANCE, load_group_timetable,
+)
 from planner import plan_meetup
 from street_walking import StreetWalk
 from valhalla_walks import load_group_walks
@@ -21,7 +24,7 @@ class TypedMeetupTest(unittest.TestCase):
 
     @classmethod
     def setUpClass(cls):
-        cls.timetable = load_group_timetable(SAMPLE_FEED, SAMPLE_DATE)
+        cls.timetable = load_group_timetable(CORRIDOR_SAMPLE, SAMPLE_DATE)
         cls.paths = load_group_walks()
 
     def setUp(self):

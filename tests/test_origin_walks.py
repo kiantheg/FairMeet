@@ -4,8 +4,7 @@ from fractions import Fraction
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
-from midtown_walks import CLOCK, PASSAGE_MINUTES, TERMINAL_ENTRANCE
-from mta_landmarks import PARK, PARK_DOWNTOWN, PARK_UPTOWN
+from mta_landmarks import CLOCK, PARK, PARK_DOWNTOWN, PARK_UPTOWN, PASSAGE_MINUTES, TERMINAL_ENTRANCE
 from origin_walks import ENTRANCE_PINS, TYPED_DOOR_LINKS, build_origin_walks, candidate_doors
 
 

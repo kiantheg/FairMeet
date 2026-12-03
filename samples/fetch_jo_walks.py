@@ -7,7 +7,7 @@ from tempfile import NamedTemporaryFile
 from time import sleep
 
 from corridor_places import LEXINGTON_AT_42ND, PUBLIC_PINS, coordinates
-from midtown_walks import JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, TERMINAL_ENTRANCE
+from mta_landmarks import JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, TERMINAL_ENTRANCE
 from valhalla_client import SERVICE, fetch_pedestrian_route
 from valhalla_walks import SAMPLE, jo_walks_from_responses
 

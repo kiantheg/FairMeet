@@ -6,12 +6,10 @@ from collections.abc import Iterable
 from fractions import Fraction
 from pathlib import Path
 
-from midtown_walks import (
-    CLOCK, JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, PASSAGE_MINUTES, TERMINAL_ENTRANCE,
-)
 from mta_landmarks import (
-    ASTOR_UPTOWN, LUIS_START, MAYA_START, PARK, PARK_DOWNTOWN, PARK_UPTOWN,
-    STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN,
+    ASTOR_UPTOWN, CLOCK, JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, LUIS_START, MAYA_START, PARK,
+    PASSAGE_MINUTES, PUBLIC_EXIT_WALKS, STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN,
+    TERMINAL_ENTRANCE,
 )
 from street_walking import StreetWalk
 
@@ -22,8 +20,7 @@ GROUP_ENDPOINTS = {
     MAYA_START: (ASTOR_UPTOWN, PARK.meeting_point, TERMINAL_ENTRANCE),
     LUIS_START: (STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN, PARK.meeting_point, TERMINAL_ENTRANCE),
     JO_START: (PARK.meeting_point,),
-    PARK_DOWNTOWN: (PARK.meeting_point,),
-    PARK_UPTOWN: (PARK.meeting_point,),
+    **PUBLIC_EXIT_WALKS,
 }
 
 
@@ -75,6 +72,10 @@ def _read_routes(path: Path) -> dict:
 
 def load_jo_walks(path: Path = SAMPLE) -> dict[str, StreetWalk]:
     return jo_walks_from_responses(_read_routes(path))
+
+
+def load_exit_walks() -> dict[str, dict[str, StreetWalk]]:
+    return load_group_walks(origins=PUBLIC_EXIT_WALKS)
 
 
 def load_group_walks(

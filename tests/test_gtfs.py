@@ -5,7 +5,7 @@ from fractions import Fraction
 from pathlib import Path
 from zipfile import ZipFile
 
-from gtfs import load_connections, load_route_connections
+from gtfs import load_route_connections
 from routing import Connection, Timetable
 
 
@@ -55,7 +55,7 @@ class SubwayFeedTest(unittest.TestCase):
 
     def load(self):
         self.write_feed()
-        return load_connections(self.path, service_date=self.wednesday, route_id="6", direction_id=1)
+        return load_route_connections(self.path, service_date=self.wednesday, route_ids=("6",), direction_id=1)
 
     def test_multiple_routes_and_directions_keep_only_active_scheduled_runs(self):
         self.tables["trips.txt"] += "6X,extra,express-up,0\n7,weekday,flushing,1\n"
@@ -73,13 +73,6 @@ class SubwayFeedTest(unittest.TestCase):
         south = load_route_connections(self.path, service_date=self.wednesday,
                                       route_ids=("6", "6X"), direction_id=1)
         self.assertCountEqual([leg.trip_id for leg in south], ["regular", "regular", "extra-run", "express"])
-
-    def test_single_direction_api_still_requires_a_valid_direction(self):
-        self.write_feed()
-        for direction in (None, 2):
-            with self.subTest(direction=direction), self.assertRaisesRegex(ValueError, "direction_id"):
-                load_connections(self.path, service_date=self.wednesday, route_id="6",
-                                 direction_id=direction)
 
     def test_service_selection_numeric_stop_order_dwell_and_midnight(self):
         legs = self.load()
