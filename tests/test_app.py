@@ -49,11 +49,16 @@ class MeetupFormTest(unittest.TestCase):
         stack.enter_context(patch("citywide_meetup.prepare_walks", side_effect=walks))
         self.fetch = stack.enter_context(patch("citywide_meetup.collect_updates", return_value=LiveUpdates({}, {"r": Snapshot("unavailable")})))
         stack.enter_context(patch("realtime.time", return_value=NOW.timestamp()))
-        self.app = AppTest.from_string("from app import main\nmain()").run()
+        # Streamlit 1.65 gives each AppTest its own component registry.
+        self.app = AppTest.from_string(
+            "from importlib import reload\nimport address_input\nreload(address_input)\nfrom app import main\nmain()"
+        ).run()
 
     def submit(self, values):
-        for widget, address in zip(self.app.text_input, values):
-            widget.set_value(address)
+        fields = self.app.get("bidi_component")
+        self.assertEqual(len(fields), 3)
+        for field, address in zip(fields, values):
+            self.app.session_state[field.key] = {"value": address}
         self.app.time_input[0].set_value(time(18, 30))
         self.app.button[0].click().run()
         self.assertFalse(self.app.exception)
@@ -64,12 +69,13 @@ class MeetupFormTest(unittest.TestCase):
         self.assertEqual(list(self.app.dataframe[0].value["Route"]), ["R"])
         self.assertEqual(list(self.app.dataframe[0].value["Early"]), ["5m"])
         self.assertIn("Live predictions unavailable", " ".join(self.app.caption.values))
-        self.assertFalse(self.app.text_input)
+        self.assertFalse(self.app.get("bidi_component"))
         self.assertNotIn("Private home address", " ".join(self.app.markdown.values))
         self.assertFalse(self.app.radio)
         self.fetch.assert_called_once()
         self.app.button[0].click().run()
-        self.assertEqual([field.value for field in self.app.text_input], ["", "", ""])
+        fields = self.app.get("bidi_component")
+        self.assertEqual([self.app.session_state[field.key].get("value", "") for field in fields], ["", "", ""])
 
     def test_two_addresses_with_empty_middle_field_keep_their_labels(self):
         self.submit(["Shared apartment", " ", "Shared apartment"])

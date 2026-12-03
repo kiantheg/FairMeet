@@ -1,0 +1,18 @@
+label { display: block; margin-bottom: .4rem; font-size: .875rem; }
+input {
+    box-sizing: border-box; width: 100%; padding: .55rem .75rem;
+    color: var(--st-text-color); background: var(--st-secondary-background-color);
+    border: 1px solid transparent; border-radius: .5rem; font: inherit;
+}
+input:focus { outline: 2px solid var(--st-primary-color); outline-offset: -2px; }
+[popover] {
+    position: fixed; inset: auto; margin: 0; padding: .25rem; box-sizing: border-box; overflow-y: auto;
+    border: 1px solid var(--st-border-color); border-radius: .5rem;
+    color: var(--st-text-color); background: var(--st-background-color);
+    box-shadow: 0 .3rem 1rem rgb(0 0 0 / .12);
+}
+ul { margin: 0; padding: 0; list-style: none; }
+li { padding: .55rem .65rem; border-radius: .3rem; cursor: pointer; }
+li:hover, li[aria-selected="true"] { background: var(--st-secondary-background-color); }
+li[aria-selected="true"] { outline: 1px solid var(--st-primary-color); }
+small:not(:empty) { display: block; padding: .4rem; }

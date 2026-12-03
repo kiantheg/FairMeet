@@ -12,7 +12,9 @@ python3 -m venv .venv
 .venv/bin/python -m streamlit run app.py --server.address 127.0.0.1
 ```
 
-Open the local URL printed by Streamlit. The first search downloads the MTA subway timetable. Choose a time today or tomorrow and leave unused address fields blank. For a cross-harbor example, try **35 Hyatt St, Staten Island** and **33 E 17th St, Manhattan** with two hours to meet.
+Open the local URL printed by Streamlit. Start typing a street address in any friend’s field. After three characters, NYC GeoSearch suggests matches with their borough and ZIP. Click or tap a match, use the arrow keys and Enter, or type the full address yourself. Choose a time today or tomorrow and leave unused fields blank. The first meetup search downloads the MTA subway timetable.
+
+For a cross-harbor example, try **35 Hyatt St, Staten Island** and **33 E 17th St, Manhattan** with two hours to meet.
 
 ## How a place wins
 

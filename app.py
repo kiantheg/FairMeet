@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 import streamlit as st
 
+from address_input import address_field
 from citywide_meetup import address_meetup
 from citywide_transit import load_subway_network
 from places import PLACES
@@ -114,18 +115,19 @@ def main():
     inputs = st.empty()
     with inputs.container():
         st.write("Find a place to meet in New York City from up to three starting addresses.")
-        with st.form(f"meetup-{st.session_state.get('completed', 0)}"):
+        completed = st.session_state.get("completed", 0)
+        with st.form(f"meetup-{completed}"):
             addresses = [
-                st.text_input("Friend 1 address", placeholder="Street address, borough or ZIP", autocomplete="off"),
-                st.text_input("Friend 2 address (optional)", autocomplete="off"),
-                st.text_input("Friend 3 address (optional)", autocomplete="off"),
+                address_field(label, key=f"address-{completed}-{number}")
+                for number, label in enumerate(("Friend 1 address", "Friend 2 address (optional)",
+                                                "Friend 3 address (optional)"), 1)
             ]
             date_col, time_col = st.columns(2)
             day = date_col.date_input("Meetup date", suggested.date(), min_value=now.date(),
                                       max_value=now.date() + timedelta(days=1))
             by = time_col.time_input("Meet by (New York time)", suggested.time().replace(second=0, microsecond=0))
             submit = st.form_submit_button("Find meeting places", type="primary")
-        st.caption("NYC GeoSearch receives addresses and the walking service receives coordinates. "
+        st.caption("NYC GeoSearch suggests addresses as you type. The walking service receives coordinates when you submit. "
                    "FairMeet keeps starting locations only for this request.")
     if not submit:
         return
