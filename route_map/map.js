@@ -16,9 +16,24 @@ function element(tag, content, cls) {
     return node;
 }
 
+// The atlas carries the route_id and color from the MTA GTFS routes table.
+const lineColors = new Map(atlas.lines.map(([id,color]) => [id,color]));
+function serviceBullet(record) {
+    const badge = element("b",record.bullet,"service-bullet");
+    const color = record.color ? "#" + record.color : lineColors.get(record.service) || "#465665";
+    badge.style.backgroundColor = color;
+    const [r,g,b] = color.slice(1).match(/../g).map(hex => parseInt(hex,16)/255)
+        .map(v => v <= .04045 ? v/12.92 : ((v+.055)/1.055)**2.4);
+    badge.style.color = .2126*r + .7152*g + .0722*b > .179 ? "#000" : "#fff";
+    return badge;
+}
+
 function popup(record) {
     const body = element("div");
-    body.append(element("strong", record.title), element("small", record.detail));
+    const heading = element("strong",record.title);
+    if (record.bullet) heading.prepend(serviceBullet(record));
+    body.append(heading);
+    if (record.detail) body.append(element("small",record.detail));
     if (record.source !== "Foursquare" && record.url && /^https?:\/\//i.test(record.url)) {
         const link = element("a", record.source || "Venue details");
         link.href = record.url;
@@ -78,17 +93,19 @@ const kinds = {
     link: {label:"Schematic", color:"#576c76", weight:3, dashArray:"1 6"},
 };
 const icons = {
-    meeting:[34,"★",5], alternative:[23,"◇",4], nearby:[17,"•",3],
-    origin:[23,"●",4], boarding:[22,"",4], station:[10,"",2], door:[8,"",1],
+    meeting:[34,"★",6], venue:[26,"●",5], alternative:[23,"◇",4], nearby:[17,"•",3],
+    origin:[23,"●",4], boarding:[24,"",4], transfer:[24,"",4], station:[10,"",2], door:[8,"",1],
 };
 
 function drawResults(map, data) {
     const colors = ["#5345a0","#b84327","#007568"];
+    const popupOptions = {maxWidth:Math.min(300,Math.max(130,map.getSize().x-64)),maxHeight:175,
+                          autoPanPaddingTopLeft:[12,83],autoPanPaddingBottomRight:[12,20]};
     const riders = new Map();
-    for (const path of data.paths) {
-        if (riders.has(path.rider)) continue;
-        const number = Number(path.rider.match(/\d+$/)?.[0]) || riders.size+1;
-        riders.set(path.rider, {number, color:colors[(number-1) % colors.length]});
+    for (const {rider} of [...data.paths, ...data.markers]) {
+        if (!rider || riders.has(rider)) continue;
+        const number = Number(rider.match(/\d+$/)?.[0]) || riders.size+1;
+        riders.set(rider, {number, color:colors[(number-1) % colors.length]});
     }
     for (const path of data.paths) {
         const style = kinds[path.kind];
@@ -97,41 +114,57 @@ function drawResults(map, data) {
     for (const path of data.paths) {
         const style = kinds[path.kind];
         L.polyline(path.points, {...style, color:riders.get(path.rider).color, lineCap:"round"})
-            .bindPopup(() => popup({title:path.title})).addTo(map);
+            .bindPopup(() => popup({title:path.title}),popupOptions).addTo(map);
     }
-    // One popup can list several businesses at an address, including a public meeting point.
+    if (data.onward?.points?.length >= 2) {
+        const points = data.onward.points;
+        L.polyline(points,{color:"white",weight:8,opacity:.95,interactive:false}).addTo(map);
+        L.polyline(points,{className:"venue-walk-path",color:"#9d5906",weight:5,dashArray:"2 7",lineCap:"round"})
+            .bindPopup(() => popup({title:"Walk together to " + data.onward.title,detail:data.onward.detail}),popupOptions).addTo(map);
+    }
+    // Share a popup for actions at one platform and for places at one address.
     const at = new Map();
     for (const pin of data.markers) {
-        const key = pin.point.join(",") + (["meeting","alternative","nearby"].includes(pin.kind) ? "place" : pin.kind);
+        let group = pin.kind;
+        if (["meeting","alternative","venue","nearby"].includes(pin.kind)) group = "place";
+        if (["boarding","transfer","station"].includes(pin.kind)) group = "platform";
+        const key = pin.point.join(",") + group;
         const pins = at.get(key) || [];
         pins.push(pin);
         at.set(key,pins);
     }
     for (const pins of at.values()) {
-        const pin = pins.find(p => p.kind === "meeting") || pins[0];
+        const pin = pins.reduce((best,p) => icons[p.kind][2] > icons[best.kind][2] ? p : best);
         const [size, symbol, order] = icons[pin.kind];
         const dot = element("span",symbol,"marker-dot " + pin.kind);
         let width = size;
         let title = pin.title;
-        if (pin.kind === "boarding") {
-            for (const p of pins) {
-                const rider = riders.get(p.rider);
-                const badge = element("b",String(rider?.number || p.rider));
-                badge.style.background = rider?.color || colors[0];
+        if (pin.kind === "boarding" || pin.kind === "transfer") {
+            const boards = pins.filter(p => p.kind === "boarding" || p.kind === "transfer");
+            const names = new Set(boards.map(p => p.rider));
+            const services = new Map(boards.map(p => [p.service,p]));
+            for (const name of names) {
+                const rider = riders.get(name);
+                const badge = element("b",String(rider.number),"boarding-number");
+                badge.style.background = rider.color;
                 dot.append(badge);
             }
-            width *= pins.length;
-            title = pins.map(p => p.rider).join(" and ") + " board at " + pin.title;
+            for (const service of services.values()) dot.append(serviceBullet(service));
+            width = names.size*18 + Array.from(services.values()).reduce((w,p) => w+Math.max(20,7*p.bullet.length+4),4);
+            title = boards.map(p => p.rider + (p.kind === "transfer" ? " transfers to " : " boards ") + p.bullet)
+                .join(" · ") + " at " + pin.title;
         }
         dot.setAttribute("aria-hidden","true");
         const marker = L.marker(pin.point, {title, alt:title, riseOnHover:true, zIndexOffset:order*1000,
             icon:L.divIcon({className:"marker-wrap", html:dot, iconSize:[width,size], iconAnchor:[width/2,size/2]})});
         marker.addTo(map).bindPopup(() => {
             const body = element("div");
-            for (const p of pins) body.append(popup(p));
+            for (const p of pins) body.append(popup(p.kind === "venue" && data.onward?.detail
+                ? {...p,detail:p.detail + " · Walk together " + data.onward.detail} : p));
             return body;
-        }, {maxHeight:200});
-        if (pin.kind === "meeting") marker.bindTooltip(element("strong",pin.title), {direction:"top", offset:[0,-16]});
+        }, popupOptions);
+        if (pin.kind === "meeting" || pin.kind === "venue")
+            marker.bindTooltip(element("strong",pin.title), {direction:"top", offset:[0,-16]});
     }
     if (data.markers.length) {
         const key = L.control({position:"bottomleft"});
@@ -140,6 +173,11 @@ function drawResults(map, data) {
             const places = element("div",null,"places");
             places.append(element("span","Meeting point","meeting"));
             if (data.markers.some(p => p.kind === "nearby")) places.append(element("span","Nearby place","nearby"));
+            if (data.onward) {
+                const walk = data.onward.points?.length >= 2;
+                const label = walk ? "Walk to " + data.onward.title + " · " + data.onward.detail : data.onward.title;
+                places.append(element("span",label,walk ? "venue-walk" : "venue"));
+            }
             box.append(places);
             const roster = element("div",null,"riders");
             for (const [name,rider] of riders) {
@@ -164,10 +202,20 @@ export default function routeMap({parentElement, data}) {
     canvas.dataset.overview = Boolean(data.overview);
     canvas.setAttribute("aria-label",data.overview ? "Interactive NYC subway map" : "Interactive meetup and route map");
     const view = JSON.stringify([data.area, data.private]);
-    // Browsing the next page of places keeps the map on the neighborhood.
-    let inNeighborhood = !data.overview && canvas.dataset.view === view && canvas.dataset.nearby === "true";
+    const venueId = data.onward?.id || "";
+    const modes = data.overview ? ["Subway","Streets"] : ["Routes","Nearby"];
+    const venueMode = data.onward?.points ? "Venue walk" : "Selected place";
+    if (venueId) modes.push(venueMode);
+    let mode = modes[0];
+    if (venueId && canvas.dataset.venue !== venueId) mode = venueMode;
+    else if (view === canvas.dataset.view) {
+        const previous = canvas.dataset.mode;
+        if (modes.includes(previous)) mode = previous;
+        else if (venueId && (previous === "Venue walk" || previous === "Selected place")) mode = venueMode;
+    }
     canvas.dataset.view = view;
-    canvas.dataset.nearby = String(inNeighborhood);
+    canvas.dataset.venue = venueId;
+    canvas.dataset.mode = mode;
     const map = L.map(canvas, {zoomControl:false, scrollWheelZoom:false, zoomAnimation:false, minZoom:9, maxZoom:19, zoomSnap:.25,
                               maxBounds:[[40.36,-74.5],[41.04,-73.48]], maxBoundsViscosity:.8});
     for (const [name,level] of [["atlasBase",210],["atlasTiles",240],["atlasTracks",300],["atlasNames",310]]) {
@@ -182,8 +230,8 @@ export default function routeMap({parentElement, data}) {
     });
     // The local geographic layers remain underneath the tiles during a network outage.
     const toggle = (layer,on) => on ? layer.addTo(map) : layer.remove();
-    let streetView = !data.overview;
     const serviceLayer = () => {
+        const streetView = mode !== "Subway";
         toggle(streets,streetView);
         toggle(transit,!streetView);
         toggle(names,!streetView);
@@ -194,37 +242,31 @@ export default function routeMap({parentElement, data}) {
     } else {
         drawResults(map,data);
     }
-    function frame(nearby) {
+    function frame() {
         if (data.overview) return map.setView([40.733,-73.965],canvas.clientWidth<480?11.25:11.5);
         const pts = [data.center];
-        if (!nearby) data.paths.forEach(p => pts.push(...p.points));
-        for (const marker of data.markers) {
-            if (marker.kind === "nearby" || marker.kind === "meeting") pts.push(marker.point);
-        }
-        map.fitBounds(L.latLngBounds(pts), {paddingTopLeft:[33,49],paddingBottomRight:[33,42],maxZoom:16});
+        if (mode === "Routes") data.paths.forEach(p => pts.push(...p.points));
+        else if (mode === "Nearby") {
+            for (const p of data.markers) if (p.kind === "nearby" || p.kind === "venue") pts.push(p.point);
+        } else pts.push(data.onward.point,...(data.onward.points || []));
+        map.fitBounds(L.latLngBounds(pts), {paddingTopLeft:[33,49],paddingBottomRight:[33,72],maxZoom:mode === venueMode?18:16});
     }
-    if (!data.overview) frame(inNeighborhood);
+    if (!data.overview) frame();
     map.on("zoomend",serviceLayer);
     serviceLayer();
     const views = L.control({position:"topleft"});
     views.onAdd = () => {
         const box = element("div",null,"map-tools");
         L.DomEvent.disableClickPropagation(box);
-        const labels = data.overview ? ["Subway","Streets"] : ["Routes","Nearby"];
-        const buttons = labels.map((label,index) => {
+        const buttons = modes.map(label => {
             const btn = element("button",label);
             btn.type = "button";
-            btn.setAttribute("aria-pressed",String(index===Number(inNeighborhood)));
+            btn.setAttribute("aria-pressed",String(label === mode));
             btn.onclick = () => {
-                if (data.overview) {
-                    streetView = Boolean(index);
-                    serviceLayer();
-                } else {
-                    inNeighborhood = Boolean(index);
-                    canvas.dataset.nearby = String(inNeighborhood);
-                    frame(inNeighborhood);
-                }
-                buttons.forEach((b,i) => b.setAttribute("aria-pressed",String(i===index)));
+                mode = canvas.dataset.mode = label;
+                if (data.overview) serviceLayer();
+                else frame();
+                buttons.forEach(b => b.setAttribute("aria-pressed",String(b === btn)));
             };
             box.append(btn);
             return btn;

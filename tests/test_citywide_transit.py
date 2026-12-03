@@ -28,7 +28,7 @@ class CitywideTransitTest(unittest.TestCase):
         tables = {
             "calendar_dates.txt": "service_id,date,exception_type\nid,20261203,1",
             "stops.txt": "stop_id,stop_name,location_type,parent_station\n" + "\n".join(rows),
-            "routes.txt": "route_id,route_short_name,route_type\nA,A,1\nM,M,1\nM1,M1,3",
+            "routes.txt": "route_id,route_short_name,route_type,route_color\nA,A,1,0039A6\nM,M,1,invalid\nM1,M1,3,ABCDEF",
             "trips.txt": ("route_id,service_id,trip_id,trip_headsign\n"
                           "A,id,in,Junction\nM,id,early,Market\nM,id,right,Market\n"
                           "M1,id,bus,Market\nM,id,same,Market\nM,id,back,Market"),
@@ -52,6 +52,7 @@ class CitywideTransitTest(unittest.TestCase):
         journey = to_park(network, 18 * 60 + 20)
         self.assertEqual([c.trip_id for c in journey.legs], ["in", "right"])
         self.assertEqual(network.route_names[network.trip_routes["right"]], "M")
+        self.assertEqual(network.route_colors, {"A": "0039A6"})
         self.assertEqual((journey.leave_at, journey.arrive_at), (1080, 1099))
         self.assertNotIn("bus", network.trip_routes)
         self.assertEqual(network.stop_names["K"], "Market")

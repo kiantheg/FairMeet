@@ -7,6 +7,7 @@ from datetime import date, datetime, time, timedelta
 from fractions import Fraction
 from itertools import groupby
 from pathlib import Path
+from re import fullmatch
 from zoneinfo import ZoneInfo
 from zipfile import ZipFile
 
@@ -29,6 +30,7 @@ class SubwayNetwork:
     stop_points: dict[str, tuple[float, float]] = field(default_factory=dict)
     trip_shapes: dict[str, str] = field(default_factory=dict)
     shapes: dict[str, tuple[tuple[float, float], ...]] = field(default_factory=dict)
+    route_colors: dict[str, str] = field(default_factory=dict)
 
 
 def _shapes(feed: ZipFile, used: set[str]):
@@ -118,8 +120,10 @@ def load_subway_network(
     midnight = datetime.combine(service_date, time(), ZoneInfo("America/New_York"))
     midnight_minutes = service_minutes(midnight.timestamp(), service_date)
     with ZipFile(path) as feed:
-        routes = {r["route_id"]: r["route_short_name"] or r["route_long_name"]
-                  for r in _rows(feed, "routes.txt") if r["route_type"] == "1" or r["route_id"] == "SI"}
+        rail = [r for r in _rows(feed, "routes.txt") if r["route_type"] == "1" or r["route_id"] == "SI"]
+        routes = {r["route_id"]: r["route_short_name"] or r["route_long_name"] for r in rail}
+        route_colors = {r["route_id"]: r["route_color"] for r in rail
+                        if fullmatch("[0-9A-Fa-f]{6}", r.get("route_color") or "")}
         active = {day: _active_services(feed, day) for day in (previous, service_date)}
         services = active[previous] | active[service_date]
         trips = {r["trip_id"]: r for r in _rows(feed, "trips.txt")
@@ -192,4 +196,4 @@ def load_subway_network(
     timetable = Timetable(connections, door_links=_connected_doors(door_links, walks, parent),
                           platform_transfers=walks, same_platform_transfers=same, search_window_minutes=90)
     return SubwayNetwork(platforms, stop_names, routes,
-                         trip_routes, trip_headsigns, trip_dates, timetable, stop_points, trip_shapes, shapes)
+                         trip_routes, trip_headsigns, trip_dates, timetable, stop_points, trip_shapes, shapes, route_colors)

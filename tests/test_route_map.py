@@ -2,6 +2,7 @@ import io
 import json
 import unittest
 from contextlib import ExitStack
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +11,7 @@ from zipfile import ZipFile
 
 from citywide_transit import load_subway_network
 from planner import AreaResult, MeetingArea, RiderTiming
-from city_walks import walking_path
+from city_walks import WalkRoute, walking_path
 from area_catalog import Area
 from route_map import show_route_map
 from routing import Journey
@@ -29,8 +30,8 @@ class RouteMapTest(unittest.TestCase):
         path = Path(directory.name, "feed.zip")
         tables = {
             "stops": "stop_id,stop_name,stop_lat,stop_lon\nA,First,40.7,-74\nB,Second,40.71,-74\nC,Last,40.72,-74",
-            "trips": "route_id,service_id,trip_id,shape_id\nR,id,t,bend",
-            "routes": "route_id,route_short_name,route_type\nR,R,1",
+            "trips": "route_id,service_id,trip_id,shape_id,trip_headsign\nR,id,t,bend,Last Station",
+            "routes": "route_id,route_short_name,route_type,route_color\nR,R,1,F6BC26",
             "calendar_dates": "service_id,date,exception_type\nid,20261203,1",
             "stop_times": "trip_id,stop_id,stop_sequence,arrival_time,departure_time\n"
                           "t,A,1,18:00:00,18:00:00\nt,B,2,18:05:00,18:05:00\nt,C,3,18:10:00,18:10:00",
@@ -87,6 +88,38 @@ class RouteMapTest(unittest.TestCase):
         self.assertEqual(payload["paths"][0]["kind"], "link")
         self.assertIn("walking path unavailable", payload["paths"][0]["title"])
         self.assertEqual({m["kind"] for m in payload["markers"]}, {"meeting", "origin"})
+
+    def test_boarding_and_transfer_markers_identify_service_direction_and_ride_length(self):
+        first, last = self.network.timetable.runs["t"]
+        self.network.trip_routes["other"] = "L"
+        self.network.route_names["L"] = "L"
+        self.network.trip_headsigns["other"] = "Canarsie"
+        journey = Journey(1080, 1100, (first, replace(last, trip_id="other")))
+        result = AreaResult(self.area, (RiderTiming("Maya", journey, 1100),), 15)
+        markers = show_route_map(self.network, result, self.meeting)["markers"]
+        board, change = [m for m in markers if m["kind"] in ("boarding", "transfer")]
+        self.assertEqual((board["bullet"], board["color"], board["title"]), ("R", "F6BC26", "First"))
+        self.assertIn("Board R train toward Last Station · 1 stop to Second · 5m", board["detail"])
+        self.assertEqual((change["kind"], change["service"], change["point"]), ("transfer", "L", (40.71, -74)))
+        self.assertIn("Transfer to L train toward Canarsie · 1 stop to Last · 5m", change["detail"])
+
+    def test_selected_public_venue_uses_supplied_walk_without_touching_rider_routes(self):
+        midpoint = (40.7305, -74.0107)
+        walk = WalkRoute(181, 230, (self.meeting.point, midpoint, self.nearby.point))
+        with patch("route_map.geometry.walking_path") as private, patch("route_map.geometry._public_walk_shape") as public:
+            group = show_route_map(self.network, self.result, self.meeting)
+            selected = show_route_map(self.network, self.result, self.meeting, [self.nearby],
+                                      venue=self.nearby, venue_walk=walk)
+            off_page = show_route_map(self.network, self.result, self.meeting, venue=self.nearby)
+        self.assertEqual(selected["onward"], dict(id="v2", title="Market", point=self.nearby.point,
+                                                  points=walk.points, detail="4 min · 230 m"))
+        self.assertEqual(off_page["onward"], dict(id="v2", title="Market", point=self.nearby.point))
+        for payload in (selected, off_page):
+            self.assertEqual(payload["paths"], group["paths"])
+            self.assertEqual([p["kind"] for p in payload["markers"] if p["title"] == "Market"], ["venue"])
+        self.assertIsNone(group["onward"])
+        private.assert_not_called()
+        public.assert_not_called()
 
     def test_browsing_new_places_keeps_the_timed_route_to_the_same_meeting_point(self):
         origin = (40.75552, -74.01)

@@ -45,6 +45,14 @@ _PLATFORM = {
 
 
 @dataclass(frozen=True)
+class WalkRoute:
+    seconds: int
+    meters: int
+    points: tuple[Point, ...]
+    instructions: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
 class Door:
     name: str
     point: Point
@@ -151,19 +159,59 @@ def _pedestrian_request(url, *, timeout=15, **params):
         return json.load(response)
 
 
-def walking_path(start, end, matrix_url):
-    """Retrieve a pedestrian polyline with the same profile used to estimate its duration."""
+def _walking_leg(start, end, matrix_url):
     url = matrix_url.removesuffix("/sources_to_targets") + "/route"
-    response = _pedestrian_request(url, timeout=4, locations=[_pin(start), _pin(end)],
-                                   format="osrm", shape_format="geojson")
-    route = response["routes"][0]
-    coords = route["geometry"]["coordinates"]
-    if route["duration"] >= FERRY_COST or route["geometry"]["type"] != "LineString" or len(coords) < 2:
-        raise ValueError("Pedestrian shape unavailable")
-    points = [(float(lat), float(lon)) for lon, lat in coords]
-    if not all(math.isfinite(lat) and math.isfinite(lon) for lat, lon in points):
-        raise ValueError("Invalid pedestrian shape")
-    return points
+    try:
+        try:
+            response = _pedestrian_request(url, timeout=4, locations=[_pin(start), _pin(end)],
+                                           format="osrm", shape_format="geojson")
+        except HTTPError as error:
+            with error:
+                response = json.load(error)
+        if response.get("code") in ("NoRoute", "NoSegment") or response.get("routes") == []:
+            raise LookupError
+        route = response["routes"][0]
+        geometry = route["geometry"]
+        points = tuple((lat, lon) for lon, lat in geometry["coordinates"])
+        seconds = route["duration"]
+        if (geometry["type"] != "LineString" or len(points) < 2
+                or not all(-90 <= lat <= 90 and -180 <= lon <= 180 for lat, lon in points)
+                or type(seconds) not in (float, int) or not math.isfinite(seconds) or seconds < 0):
+            raise ValueError
+        steps = [step for leg in route.get("legs", ()) for step in leg.get("steps", ())]
+        if seconds >= FERRY_COST or any(step.get("mode") == "ferry" for step in steps):
+            raise LookupError
+        messages = (step.get("maneuver", {}).get("instruction") for step in steps)
+        instructions = tuple(message for message in messages if isinstance(message, str) and message)
+        return route, points, instructions
+    except (OSError, HTTPException, KeyError, IndexError, ValueError, TypeError, AttributeError):
+        raise ValueError("The walking service could not calculate this route. Please try again.") from None
+    except LookupError:
+        raise ValueError("No pedestrian route was found between these locations.") from None
+
+
+def walking_path(start, end, matrix_url):
+    """Retrieve a pedestrian polyline without sharing private endpoints across riders."""
+    _, points, _ = _walking_leg(start, end, matrix_url)
+    return list(points)
+
+
+@lru_cache(maxsize=256)
+def _public_walk(start: Point, end: Point, matrix_url: str) -> WalkRoute:
+    if start == end:
+        return WalkRoute(0, 0, (start,))
+    route, points, instructions = _walking_leg(start, end, matrix_url)
+    meters = route.get("distance")
+    seconds = route["duration"]
+    if (type(meters) not in (int, float) or not math.isfinite(meters) or meters < 0
+            or ((seconds == 0 or meters == 0) and _km(start, end) > 0.015)):
+        raise ValueError("The walking service returned an incomplete route. Please try again.")
+    return WalkRoute(math.ceil(seconds), round(meters), points, instructions)
+
+
+def public_venue_walk(start: Point, end: Point) -> WalkRoute:
+    """Route from a public meeting point to a public venue, using one Valhalla response."""
+    return _public_walk(start, end, _matrix_url())
 
 
 def _durations(sources, targets, url):

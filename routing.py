@@ -28,6 +28,12 @@ class Connection:
             raise ValueError("A connection must arrive after it departs.")
 
 
+def ride_stop_count(legs: Sequence[Connection]) -> int:
+    """Count stops after boarding, including pickup-only calls but skipping pass-throughs."""
+    return sum(leg.can_alight or (i + 1 < len(legs) and legs[i + 1].can_board)
+               for i, leg in enumerate(legs))
+
+
 @dataclass(frozen=True)
 class Journey:
     """Door-to-meeting-point journey. An empty tuple of legs means walk all the way."""

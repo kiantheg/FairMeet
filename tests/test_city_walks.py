@@ -1,13 +1,15 @@
 import io
 import json
 import unittest
+from contextlib import ExitStack
 from fractions import Fraction
 from types import SimpleNamespace
 from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 from city_walks import (
-    Door, FERRY_COST, _durations, _nearby, _public_durations, prepare_walks, station_door_links,
+    Door, FERRY_COST, WalkRoute, _durations, _nearby, _public_durations, _public_walk,
+    prepare_walks, public_venue_walk, station_door_links, walking_path,
 )
 from station_access import StationAccess
 
@@ -103,3 +105,61 @@ class AddressWalkingTest(unittest.TestCase):
         request.assert_not_called()
         self.assertEqual(riders[0].direct_walks, {"Local": 0})
         self.assertFalse(riders[0].access_walks)
+
+
+class VenueWalkingTest(unittest.TestCase):
+    start = (40.7180398, -73.9856711)
+    end = (40.717682, -73.988553)
+    middle = (40.7180, -73.9870)
+
+    def setUp(self):
+        _public_walk.cache_clear()
+        self.addCleanup(_public_walk.cache_clear)
+        self.route = {"duration": 253.155, "distance": 336.237,
+                      "geometry": {"type": "LineString", "coordinates":
+                                   [[lon, lat] for lat, lon in (self.start, self.middle, self.end)]},
+                      "legs": [{"steps": [{"mode": "walking", "maneuver": {"instruction": "Turn left."}}]}]}
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        self.request = stack.enter_context(patch("city_walks._pedestrian_request",
+                                                 return_value={"code": "Ok", "routes": [self.route]}))
+        stack.enter_context(patch.dict("os.environ", {"FAIRMEET_VALHALLA_URL": "https://example.org/test"}))
+
+    def test_public_walk_caches_one_request_for_directions_length_time_and_geometry(self):
+        found = public_venue_walk(self.start, self.end)
+        self.assertEqual(found, WalkRoute(254, 336, (self.start, self.middle, self.end), ("Turn left.",)))
+        self.assertIs(public_venue_walk(self.start, self.end), found)
+        self.request.assert_called_once()
+        self.assertEqual(self.request.call_args.args[0], "https://example.org/test/route")
+        for pin in self.request.call_args.kwargs["locations"]:
+            self.assertTrue(pin["search_filter"]["exclude_ferry"])
+        for _ in range(2):
+            self.assertEqual(tuple(walking_path(self.start, self.end, "https://example.org/test")),
+                             found.points)
+        self.assertEqual(self.request.call_count, 3)
+
+    def test_same_point_is_a_zero_walk_without_contacting_the_provider(self):
+        self.assertEqual(public_venue_walk(self.start, self.start), WalkRoute(0, 0, (self.start,)))
+        self.request.assert_not_called()
+
+    def test_invalid_unwalkable_and_failed_responses_never_become_cached_estimates(self):
+        for changes in (
+            {"duration": -1}, {"duration": float("nan")}, {"duration": FERRY_COST},
+            {"distance": None}, {"distance": -2}, {"distance": 0, "duration": 0},
+            {"legs": [{"steps": [{"mode": "ferry"}]}]},
+            {"geometry": {"type": "LineString", "coordinates": []}},
+            {"geometry": {"type": "LineString", "coordinates": [[-74, 40.7], [-74, 401]]}},
+        ):
+            self.request.return_value = {"routes": [{**self.route, **changes}]}
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                public_venue_walk(self.start, self.end)
+        self.request.return_value = {"code": "NoRoute", "routes": []}
+        with self.assertRaisesRegex(ValueError, "pedestrian route"):
+            public_venue_walk(self.start, self.end)
+        self.request.side_effect = TimeoutError("secret coordinates")
+        with self.assertRaisesRegex(ValueError, "walking service") as failure:
+            public_venue_walk(self.start, self.end)
+        self.assertNotIn("secret", str(failure.exception))
+        self.request.side_effect = None
+        self.request.return_value = {"routes": [self.route]}
+        self.assertEqual(public_venue_walk(self.start, self.end).meters, 336)

@@ -9,6 +9,7 @@ from zoneinfo import ZoneInfo
 from streamlit.testing.v1 import AppTest
 
 from area_catalog import Area
+from city_walks import WalkRoute
 from citywide_transit import SubwayNetwork
 from venues import Venue, VenueSearch
 from planner import MeetingArea, Rider
@@ -72,6 +73,7 @@ class MeetupFormTest(unittest.TestCase):
         self.walks = stack.enter_context(patch("citywide_meetup.prepare_walks", side_effect=walks))
         stack.enter_context(patch("app.show_city_map"))
         self.map = stack.enter_context(patch("app.show_route_map"))
+        self.venue_walk = stack.enter_context(patch("app.public_venue_walk"))
         self.fetch = stack.enter_context(patch("citywide_meetup.collect_updates", return_value=LiveUpdates({}, {"r": Snapshot("unavailable")})))
         stack.enter_context(patch("realtime.time", return_value=NOW.timestamp()))
         # Streamlit 1.65 gives each AppTest its own component registry.
@@ -88,14 +90,18 @@ class MeetupFormTest(unittest.TestCase):
         self.app.button[0].click().run()
         self.assertFalse(self.app.exception)
 
+    def trip_cards(self):
+        return [h.proto.body for h in self.app.get("html") if h.proto.body.startswith('<details class="fm-trip"')]
+
     def test_one_address_gets_areas_nearby_listings_and_a_schedule_fallback(self):
         self.submit(["Private home address"])
         self.assertEqual(self.search.call_args.args[0], tuple(a.point for a in self.areas))
         self.assertEqual([b.key for b in self.app.button if b.key and b.key.startswith("pick-")],
                          [f"pick-{a.id}" for a in self.areas])
         self.assertIsNone(self.map.call_args.kwargs["origins"])
-        self.assertEqual(list(self.app.dataframe[0].value["Route"]), ["R"])
-        self.assertEqual(list(self.app.dataframe[0].value["Early"]), ["5m"])
+        card, = self.trip_cards()
+        self.assertIn('class="fm-trip-line">R</span>', card)
+        self.assertIn("5m early", card)
         self.assertIn("Live predictions unavailable", " ".join(self.app.caption.values))
         self.assertIn("Powered by Foursquare", " ".join(self.app.caption.values))
         self.assertFalse(self.app.get("bidi_component"))
@@ -117,7 +123,9 @@ class MeetupFormTest(unittest.TestCase):
 
     def test_two_addresses_with_empty_middle_field_keep_their_labels(self):
         self.submit(["Shared apartment", " ", "Shared apartment"])
-        self.assertEqual(list(self.app.dataframe[0].value["Friend"]), ["Friend 1", "Friend 3"])
+        first, third = self.trip_cards()
+        self.assertIn('data-rider="Friend 1"', first)
+        self.assertIn('data-rider="Friend 3"', third)
         self.locate.assert_called_once_with("Shared apartment")
         self.fetch.assert_called_once()
 
@@ -133,7 +141,7 @@ class MeetupFormTest(unittest.TestCase):
         self.assertFalse(self.app.exception)
         self.assertEqual(self.map.call_args.args[2].name, self.areas[1].name)
         self.assertIsNone(self.map.call_args.kwargs["origins"])
-        self.assertEqual(list(self.app.dataframe[0].value["vs. first pick"]), ["+2m", "+2m"])
+        self.assertEqual(sum("+2m vs. first pick" in card for card in self.trip_cards()), 2)
         self.search.assert_called_once()
         self.walks.assert_called_once()
         self.fetch.assert_called_once()
@@ -167,9 +175,58 @@ class MeetupFormTest(unittest.TestCase):
         self.submit(["Address one", "Address two", "Address three"])
         self.assertEqual([b.key for b in self.app.button if b.key and b.key.startswith("pick-")],
                          [f"pick-{self.areas[1].id}"])
-        self.assertEqual(list(self.app.dataframe[0].value["Route"]), ["Walk"] * 3)
+        self.assertEqual(sum("Walk directly to" in card for card in self.trip_cards()), 3)
         self.assertIn("1 updated run", " ".join(self.app.caption.values))
         self.fetch.assert_called_once()
+
+    def test_comparing_venue_walks_preserves_the_meetup_and_uses_only_public_endpoints(self):
+        self.submit(["Private start"])
+        original_card = self.trip_cards()
+        self.venue_walk.assert_not_called()
+        self.app.selectbox(key="private_view").set_value("Friend 1").run()
+        places = self.places[2:5]
+        route = WalkRoute(475, 590, (self.areas[0].point, places[0].point), ("Walk toward A & B.",))
+        self.venue_walk.side_effect = [replace(route, points=(self.areas[0].point, v.point)) for v in places]
+        for venue in places[:2]:
+            self.app.button(key=f"walk-{venue.id}").click().run()
+            self.assertFalse(self.app.exception)
+            self.venue_walk.assert_called_with(self.areas[0].point, venue.point)
+            options = self.map.call_args.kwargs
+            self.assertIsNone(options["origins"])
+            self.assertEqual(options["venue"], venue)
+            self.assertEqual(options["venue_walk"].points[-1], venue.point)
+        html = " ".join(h.proto.body for h in self.app.get("html"))
+        for expected in ("8 min walk", "590 m", "6:38 PM", "Walk toward A &amp; B."):
+            self.assertIn(expected, html)
+        self.app.radio(key="nearby_kind").set_value("Coffee").run()
+        self.assertEqual(self.map.call_args.kwargs["venue"], places[1])
+        self.app.button(key=f"compare-{places[0].id}").click().run()
+        self.assertEqual(self.map.call_args.kwargs["venue"], places[0])
+        self.app.radio(key="nearby_kind").set_value("All").run()
+        self.app.button(key=f"walk-{places[2].id}").click().run()
+        self.assertEqual(list(self.app.session_state["venue_walks"]), [places[0].id, places[2].id])
+        self.assertEqual(self.trip_cards(), original_card)
+        self.app.button(key="pick-park").click().run()
+        self.assertIsNone(self.map.call_args.kwargs["venue"])
+        self.assertNotIn("venue_walks", self.app.session_state)
+        self.assertEqual(self.venue_walk.call_count, 3)
+        self.walks.assert_called_once()
+        self.fetch.assert_called_once()
+
+    def test_an_unavailable_venue_walk_can_be_retried_and_cleared(self):
+        self.submit(["Private start"])
+        venue = self.places[0]
+        self.venue_walk.side_effect = [ValueError("Walking directions unavailable."), WalkRoute(0, 0, (venue.point,))]
+        self.app.button(key=f"walk-{venue.id}").click().run()
+        self.assertIn("Walking directions unavailable.", self.app.warning[0].value)
+        self.assertIsNone(self.map.call_args.kwargs["venue_walk"])
+        self.app.run()
+        self.venue_walk.assert_called_once()
+        self.app.button(key=f"retry-{venue.id}").click().run()
+        self.assertIn("At the meeting point", " ".join(h.proto.body for h in self.app.get("html")))
+        next(b for b in self.app.button if b.label == "Clear walks").click().run()
+        self.assertIsNone(self.map.call_args.kwargs["venue"])
+        self.assertFalse(self.app.warning)
 
     def test_empty_form_and_unmatched_addresses_keep_form_available(self):
         self.submit([])
