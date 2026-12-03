@@ -7,6 +7,7 @@ FairMeet helps three friends choose an NYC subway meetup area where there is a r
 - Use Python for routing and group ranking. The project owner makes the product decisions and should be able to trace why a route or area wins.
 - For each new routing rule, work through a tiny timetable together and predict the result. Write a failing test, then give the owner the first pass at the function. Review their attempt together and offer a hint or write a small piece when requested.
 - Settle behavior with plain-language examples before choosing frameworks or importing citywide schedules.
+- Start each feature on its own branch from the current `master`. Commit and push incremental work to that branch. When the feature is complete, open one pull request for review and merge it into `master` after approval. If a pull request already exists for the feature, keep using it.
 
 ## Product decisions
 
