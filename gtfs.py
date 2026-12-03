@@ -67,16 +67,6 @@ def _service_minutes(text: str) -> int | Fraction:
     return whole_minutes
 
 
-def load_connections(
-    path: str | Path, *, service_date: date, route_id: str, direction_id: int,
-) -> list[Connection]:
-    """Read one route in a single direction."""
-    if direction_id is None:
-        raise ValueError("GTFS direction_id must be 0 or 1.")
-    return load_route_connections(path, service_date=service_date, route_ids=(route_id,),
-                                 direction_id=direction_id)
-
-
 def load_route_connections(
     path: str | Path, *, service_date: date, route_ids: Iterable[str], direction_id: int | None = None,
 ) -> list[Connection]:

@@ -55,12 +55,33 @@ def scheduled_from(network: SubwayNetwork, not_before: Minutes | None) -> Subway
     return replace(network, timetable=network.timetable.with_updates({}, not_before=not_before))
 
 
+def _finished_at(run: Sequence[Connection], change: TripChange, now: Minutes | None) -> Minutes | None:
+    """GTFS-RT permits reporting only an early train's actual terminal arrival."""
+    last = run[-1]
+    final = change.stops.get(last.to_stop)
+    if now is None or final is None or change.cancelled:
+        return None
+    arrival = final.arrival
+    if arrival is None and final.arrival_delay is not None:
+        arrival = last.arrives + final.arrival_delay
+    if arrival is None or arrival > now or any(c.from_stop == last.to_stop for c in run):
+        return None
+    if len(change.stops) > 1:
+        # Check other observations against the early finish, allowing earlier
+        # unreported stops to have run early too. Never expose those estimated times.
+        early = replace(change, delay=arrival - last.arrives)
+        if revise_run(run, early) is None:
+            return None
+    return arrival
+
+
 @dataclass
 class LivePlan:
     scheduled: SubwayNetwork
     network: SubwayNetwork
     applied: dict[str, tuple[Connection, ...]]
     ignored_timing: set[str]
+    finished_at: dict[str, Minutes]
 
     def _versions(self, leg: Connection) -> tuple[Connection, Connection | None]:
         if leg.trip_id not in self.applied:
@@ -68,7 +89,7 @@ class LivePlan:
         for old, new in zip(self.scheduled.timetable.runs[leg.trip_id], self.applied[leg.trip_id]):
             if leg == old or leg == new:
                 return old, new
-        return leg, None  # Cancelled train.
+        return leg, None
 
     def describe(self, journey: Journey | None, *, clock=clock_time) -> tuple[str, ...]:
         """Explain the boarding, transfer and alighting changes relevant to this journey."""
@@ -83,7 +104,10 @@ class LivePlan:
             old_end, end = self._versions(run[-1])
             line = self.network.route_names[self.network.trip_routes[train]]
             if start is None:
-                reasons.append(f"The {line} train scheduled at {clock(old_start.departs)} was cancelled.")
+                if train in self.finished_at:
+                    reasons.append(f"The {line} already reached its final stop at {clock(self.finished_at[train])}.")
+                else:
+                    reasons.append(f"The {line} train scheduled at {clock(old_start.departs)} was cancelled.")
                 previous = None
                 continue
             board = stops.get(start.from_stop, start.from_stop)
@@ -114,9 +138,15 @@ def apply_updates(
     """Build a request-local timetable; untouched trains retain their scheduled events."""
     applied = {}
     ignored_timing = set()
+    finished_at = {}
     for train, change in changes.items():
         run = network.timetable.runs.get(train)
         if not run:
+            continue
+        finished = _finished_at(run, change, not_before)
+        if finished is not None:
+            finished_at[train] = finished
+            applied[train] = ()
             continue
         revised = revise_run(run, change)
         if revised is None:
@@ -129,4 +159,4 @@ def apply_updates(
         if revised is not None and revised != run:
             applied[train] = revised
     adjusted = network.timetable.with_updates(applied, not_before=not_before)
-    return LivePlan(network, replace(network, timetable=adjusted), applied, ignored_timing)
+    return LivePlan(network, replace(network, timetable=adjusted), applied, ignored_timing, finished_at)

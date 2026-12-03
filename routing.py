@@ -12,13 +12,6 @@ from station_access import DoorLink, DoorWalk, StationAccess
 
 
 @dataclass(frozen=True)
-class Leg:
-    trip_id: str
-    departs: int
-    arrives: int
-
-
-@dataclass(frozen=True)
 class Connection:
     """One scheduled stop-to-stop movement of a specific train run."""
 
@@ -33,43 +26,6 @@ class Connection:
     def __post_init__(self) -> None:
         if self.arrives <= self.departs:
             raise ValueError("A connection must arrive after it departs.")
-
-
-@dataclass(frozen=True)
-class Arrival:
-    final_trip_id: str
-    at_meeting_point: int
-
-
-def can_continue(
-    incoming: Leg | Connection, next_leg: Leg | Connection, transfer_minutes: Minutes
-) -> bool:
-    """For legs meeting at one stop, is there enough time between the trains?"""
-    ready_to_board = incoming.arrives
-    if incoming.trip_id != next_leg.trip_id:
-        ready_to_board += transfer_minutes
-    return ready_to_board <= next_leg.departs
-
-
-def route_via_junction(
-    *,
-    leave_origin: int,
-    walk_to_platform: int,
-    incoming: Leg,
-    onward: list[Leg],
-    transfer_minutes: int,
-    walk_to_meeting_point: int,
-) -> Arrival:
-    """Return the earliest arrival using the given incoming leg and common exit."""
-    if leave_origin + walk_to_platform > incoming.departs:
-        raise ValueError("The rider cannot reach the incoming train in time.")
-
-    feasible = [leg for leg in onward if can_continue(incoming, leg, transfer_minutes)]
-    if not feasible:
-        raise ValueError("No onward train is reachable.")
-
-    best = min(feasible, key=lambda leg: leg.arrives)
-    return Arrival(best.trip_id, best.arrives + walk_to_meeting_point)
 
 
 @dataclass(frozen=True)
@@ -244,7 +200,7 @@ class Timetable:
             if (
                 through
                 and through.connection.to_stop == connection.from_stop
-                and can_continue(through.connection, connection, self._transfer_minutes)
+                and through.connection.arrives <= connection.departs
             ):
                 options.append(_Boarding(through.boarding.leave_at, through.boarding.walked, through))
             transfer = ready_at_stop.get(connection.from_stop)

@@ -11,8 +11,7 @@ from corridor_places import (
     HOUSTON_LIFT, HUNTER_LIFT, LEX_42_LIFT, LEX_59_EAST, LEX_59_WEST,
     LEXINGTON_AT_42ND, PARK_28_LIFT, PUBLIC_PINS, UNION_15_STAIRS, Point,
 )
-from midtown_walks import CLOCK, LEX_ELEVATOR, TERMINAL_ENTRANCE
-from mta_landmarks import AREAS, DOOR_LINKS, PARK_DOWNTOWN, PARK_UPTOWN
+from mta_landmarks import AREAS, CLOCK, DOOR_LINKS, LEX_ELEVATOR, PARK_DOWNTOWN, PARK_UPTOWN, TERMINAL_ENTRANCE
 from station_access import DoorLink
 from street_walking import StreetWalk
 from valhalla_client import SERVICE, fetch_pedestrian_route
