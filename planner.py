@@ -78,12 +78,13 @@ def plan_meetup(
     meet_by: Minutes,
     target_gap_minutes: int = 15,
     window_minutes: int = 5,
+    ratings: dict[str, tuple[float, int]] | None = None,
 ) -> list[AreaResult]:
     """Rank the meeting places every friend can reach by the deadline."""
     if not riders:
         raise ValueError("A meetup needs at least one rider.")
     if len({area.name for area in areas}) != len(areas):
-        raise ValueError("Each curated area must have a unique name.")
+        raise ValueError("Each destination must have a unique ID.")
 
     trips = {area.name: [] for area in areas}
     destinations = {area.name: area.exit_walks for area in areas}
@@ -98,7 +99,7 @@ def plan_meetup(
     reachable = {area.name: AreaResult(area, tuple(trips[area.name]), target_gap_minutes)
                  for area in areas if area.name in destinations}
     ranked = rank_areas({name: result.commitments for name, result in reachable.items()},
-                        window_minutes=window_minutes, target_gap_minutes=target_gap_minutes)
+                        window_minutes=window_minutes, target_gap_minutes=target_gap_minutes, ratings=ratings)
     picks = [reachable[name] for name in ranked]
     if len(riders) == 1 or len(picks) == 3 or not picks:
         return picks

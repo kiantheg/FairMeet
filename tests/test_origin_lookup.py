@@ -6,7 +6,6 @@ from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
 
 from origin_lookup import resolve_origin
-from places import PLACES
 
 
 def response(*candidates):
@@ -70,9 +69,8 @@ class OriginLookupTest(unittest.TestCase):
                 resolve_origin(text)
 
     @patch("origin_lookup.urlopen", side_effect=AssertionError("Unexpected network request"))
-    def test_exact_curated_landmark_is_available_locally(self, _):
-        essex = next(place for place in PLACES if place.landmark == "Essex Market")
-        self.assertEqual(resolve_origin("Essex Market, Manhattan"), essex.point)
+    def test_existing_landmark_origin_is_available_locally(self, _):
+        self.assertEqual(resolve_origin("Essex Market, Manhattan"), (40.717682, -73.988553))
 
     @patch("origin_lookup.urlopen", side_effect=URLError("private query in URL"))
     def test_service_error_omits_submitted_text(self, _):

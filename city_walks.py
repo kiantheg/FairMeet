@@ -10,7 +10,6 @@ from fractions import Fraction
 from functools import cache, lru_cache
 from http.client import HTTPException
 from pathlib import Path
-from tempfile import TemporaryDirectory
 from threading import Lock
 from time import monotonic, sleep
 from urllib.error import HTTPError
@@ -23,7 +22,6 @@ from station_access import DoorLink
 
 Point = tuple[float, float]
 INVENTORY = Path(__file__).with_name("data") / "subway-entrances.csv"
-PUBLIC_WALKS = INVENTORY.with_name("meeting-point-walks.csv")
 PUBLIC_MATRIX = "https://valhalla1.openstreetmap.de/sources_to_targets"
 DIRECT_RADIUS_KM = 10
 FERRY_COST = 43_200  # Valhalla adds this to elapsed time when boarding a ferry.
@@ -136,37 +134,56 @@ def _public_slot() -> None:
         _last_public_request = monotonic()
 
 
-def _matrix(anchor, points, *, entering, url):
-    """One-to-many from an address; many-to-one for the final walk to a venue."""
-    def pin(p):
-        # Bound the snap to prevent moving points across water or inaccessible land.
-        return {"lat": p[0], "lon": p[1], "search_cutoff": 100, "search_filter": {"exclude_ferry": True}}
+def _pin(point):
+    return {"lat": point[0], "lon": point[1], "search_cutoff": 100, "search_filter": {"exclude_ferry": True}}
 
-    sources, targets = [pin(anchor)], [pin(p) for p in points]
-    if not entering:
-        sources, targets = targets, sources
-    payload = {"sources": sources, "targets": targets, "costing": "pedestrian", "verbose": False,
+
+def _pedestrian_request(url, *, timeout=15, **params):
+    payload = {**params, "costing": "pedestrian",
                "costing_options": {"pedestrian": {"use_ferry": 0, "ferry_cost": FERRY_COST}}}
     request = Request(url, data=json.dumps(payload).encode(), headers={
-        "Content-Type": "application/json", "User-Agent": "FairMeet/0.1 (+https://github.com/kiantheg/FairMeet)",
+        "Content-Type": "application/json", "User-Agent": "FairMeet/0.2 (+https://github.com/kiantheg/FairMeet)",
         "X-Client-Id": "FairMeet-NYC-walking-routes",
     })
-    if url == PUBLIC_MATRIX:
+    if url in (PUBLIC_MATRIX, PUBLIC_MATRIX.removesuffix("/sources_to_targets") + "/route"):
         _public_slot()
+    with urlopen(request, timeout=timeout) as response:
+        return json.load(response)
+
+
+def walking_path(start, end, matrix_url):
+    """Retrieve a pedestrian polyline with the same profile used to estimate its duration."""
+    url = matrix_url.removesuffix("/sources_to_targets") + "/route"
+    response = _pedestrian_request(url, timeout=4, locations=[_pin(start), _pin(end)],
+                                   format="osrm", shape_format="geojson")
+    route = response["routes"][0]
+    coords = route["geometry"]["coordinates"]
+    if route["duration"] >= FERRY_COST or route["geometry"]["type"] != "LineString" or len(coords) < 2:
+        raise ValueError("Pedestrian shape unavailable")
+    points = [(float(lat), float(lon)) for lon, lat in coords]
+    if not all(math.isfinite(lat) and math.isfinite(lon) for lat, lon in points):
+        raise ValueError("Invalid pedestrian shape")
+    return points
+
+
+def _durations(sources, targets, url):
+    """Directed walking minutes keyed by (source, target). Missing cells are unreachable."""
     try:
-        with urlopen(request, timeout=15) as response:
-            rows = json.load(response)["sources_to_targets"]["durations"]
+        response = _pedestrian_request(url, sources=list(map(_pin, sources)), targets=list(map(_pin, targets)),
+                                       verbose=False)
+        rows = response["sources_to_targets"]["durations"]
         if len(rows) != len(sources) or any(len(row) != len(targets) for row in rows):
             raise ValueError
-        times = rows[0] if entering else [row[0] for row in rows]
         walks = {}
-        for p, seconds in zip(points, times):
-            if seconds is None:
-                continue
-            if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
-                raise ValueError
-            if seconds < FERRY_COST and (seconds or _km(anchor, p) <= 0.015):
-                walks[p] = Fraction(math.ceil(seconds), 60)
+        for source, row in zip(sources, rows):
+            for target, seconds in zip(targets, row):
+                if source == target:
+                    walks[source, target] = 0
+                elif seconds is not None:
+                    if type(seconds) not in (int, float) or not math.isfinite(seconds) or seconds < 0:
+                        raise ValueError
+                    if seconds < FERRY_COST and (seconds or _km(source, target) <= 0.015):
+                        walks[source, target] = Fraction(math.ceil(seconds), 60)
         return walks
     except HTTPError as error:
         with error:
@@ -174,93 +191,75 @@ def _matrix(anchor, points, *, entering, url):
                 code = json.load(error).get("error_code")
             except (ValueError, AttributeError, OSError, HTTPException):
                 code = None
-        if code in (154, 170, 171, 441, 442):
-            # A distant or unsnappable pin can invalidate a whole matrix. Keep the other walks.
-            if len(points) == 1:
-                return {}
-            mid = len(points) // 2
-            return {**_matrix(anchor, points[:mid], entering=entering, url=url),
-                    **_matrix(anchor, points[mid:], entering=entering, url=url)}
+        if code in (150, 154, 170, 171, 441, 442):
+            # A bad snap or matrix distance limit must not discard the other pairs.
+            if len(sources) >= len(targets) and len(sources) > 1:
+                mid = len(sources) // 2
+                return {**_durations(sources[:mid], targets, url), **_durations(sources[mid:], targets, url)}
+            if len(targets) > 1:
+                mid = len(targets) // 2
+                return {**_durations(sources, targets[:mid], url), **_durations(sources, targets[mid:], url)}
+            return {(sources[0], targets[0]): 0} if sources[0] == targets[0] else {}
     except (OSError, HTTPException, ValueError, KeyError, TypeError, IndexError):
         pass
     raise ValueError("The walking service could not calculate the routes. Please try again.") from None
 
 
-def _walks(anchor, points, *, entering, url):
-    remaining = tuple(dict.fromkeys(p for p in points if p != anchor))
-    times = {anchor: 0}
+def _walks_from(origin, points, url):
+    remaining = tuple(dict.fromkeys(point for point in points if point != origin))
+    times = {origin: 0}
     for start in range(0, len(remaining), 32):
-        times.update(_matrix(anchor, remaining[start:start + 32], entering=entering, url=url))
+        pairs = _durations((origin,), remaining[start:start + 32], url)
+        times.update({target: minutes for (_, target), minutes in pairs.items()})
     return times
 
 
-@cache
-def _saved_exits():
-    walks = defaultdict(dict)
-    if PUBLIC_WALKS.is_file():
-        with PUBLIC_WALKS.open(encoding="utf-8", newline="") as source:
-            for row in csv.DictReader(source):
-                point = float(row["meeting_lat"]), float(row["meeting_lon"])
-                door = float(row["exit_lat"]), float(row["exit_lon"])
-                walks[point][door] = Fraction(int(row["seconds"]), 60) if row["seconds"] else None
+# Only public station exits and businesses use the shared cache.
+_public_durations = lru_cache(maxsize=128)(_durations)
+
+
+def _venue_walks(places, platforms, url, station_limit=4):
+    walks = {}
+    # Nearby venues often share exits. Route several exits to several venues at once.
+    ordered = sorted(places, key=lambda p: (round(p.point[0], 2), p.point[1], p.id))
+    for start in range(0, len(ordered), 6):
+        batch = ordered[start:start + 6]
+        doors_by_id = {p.id: _nearby(p.point, platforms, entering=False, station_limit=station_limit)
+                       for p in batch}
+        sources = tuple(sorted({door.point for exits in doors_by_id.values() for door in exits}))
+        targets = tuple(sorted({p.point for p in batch}))
+        pairs = _public_durations(sources, targets, url) if sources else {}
+        for place in batch:
+            walks[place.id] = {door.name: pairs[door.point, place.point] for door in doors_by_id[place.id]
+                               if (door.point, place.point) in pairs}
     return walks
-
-
-@lru_cache(maxsize=256)
-def _public_exit_walks(point, exits, url):
-    saved = _saved_exits().get(point, {}) if url == PUBLIC_MATRIX else {}
-    missing = [door.point for door in exits if door.point not in saved]
-    times = {**saved, **_walks(point, missing, entering=False, url=url)}
-    return {door.name: times[door.point] for door in exits if times.get(door.point) is not None}
 
 
 def prepare_walks(network, origins, places):
     """Private walks live for one submission. Only public exit-to-place walks are cached."""
+    if not places:
+        return [Rider(f"Friend {n}", {}) for n in range(1, len(origins) + 1)], []
     url = _matrix_url()
-    areas = []
-    for place in places:
-        exits = _nearby(place.point, network.platforms, entering=False)
-        walks = _public_exit_walks(place.point, exits, url)
-        if not walks and exits:
-            exits = _nearby(place.point, network.platforms, entering=False, station_limit=12)
-            walks = _public_exit_walks(place.point, exits, url)
-        areas.append(MeetingArea(place.area, place.name, walks))
+    walks = _venue_walks(places, network.platforms, url)
+    missing = [p for p in places if not walks[p.id]]
+    if missing and network.platforms:
+        walks.update(_venue_walks(missing, network.platforms, url, station_limit=12))
+    areas = [MeetingArea(p.id, p.name, walks[p.id]) for p in places]
 
     @cache
     def from_origin(origin):
         entrances = _nearby(origin, network.platforms, entering=True)
         local = [p for p in places if _km(origin, p.point) <= DIRECT_RADIUS_KM]
         points = [door.point for door in entrances] + [place.point for place in local]
-        times = _walks(origin, points, entering=True, url=url)
+        times = _walks_from(origin, points, url)
         if entrances and not any(door.point in times for door in entrances):
             # Around water, all four geographically closest stations can be inaccessible.
             entrances = _nearby(origin, network.platforms, entering=True, station_limit=12)
             extra = [d.point for d in entrances if d.point not in points]
-            times.update(_walks(origin, extra, entering=True, url=url))
+            times.update(_walks_from(origin, extra, url))
         access = {door.name: times[door.point] for door in entrances if door.point in times}
-        direct = {place.area: times[place.point] for place in local if place.point in times}
+        direct = {place.id: times[place.point] for place in local if place.point in times}
         return access, direct
 
     riders = [Rider(f"Friend {n}", *from_origin(origin)) for n, origin in enumerate(origins, 1)]
     return riders, areas
-
-
-if __name__ == "__main__":
-    # Refresh fixed public walks. A failed fetch leaves the previous snapshot intact.
-    from places import PLACES
-
-    platforms = {s: (s + "N", s + "S") for door in doors() for s in door.stations}
-    platforms.update({s: (s,) for s in TERMINALS})
-    with TemporaryDirectory(dir=PUBLIC_WALKS.parent) as directory:
-        temporary = Path(directory) / PUBLIC_WALKS.name
-        with temporary.open("w", encoding="utf-8", newline="") as output:
-            writer = csv.writer(output, lineterminator="\n")
-            writer.writerow(("meeting_lat", "meeting_lon", "exit_lat", "exit_lon", "seconds"))
-            for place in PLACES:
-                exits = _nearby(place.point, platforms, entering=False, station_limit=8)
-                points = tuple(dict.fromkeys(door.point for door in exits))
-                times = _walks(place.point, points, entering=False, url=PUBLIC_MATRIX)
-                for point in points:
-                    seconds = int(times[point] * 60) if point in times else None
-                    writer.writerow((*place.point, *point, seconds))
-        temporary.replace(PUBLIC_WALKS)

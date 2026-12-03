@@ -1,0 +1,44 @@
+:host { display:block; width:100%; }
+.atlas { border-radius:18px; border:1px solid #cfdbd8; overflow:hidden; isolation:isolate; }
+.map { width:100%; height:445px; background:#c5e0e3; font:13px/1.35 "Inter",Arial,sans-serif; color:#253648; }
+.map[data-overview="true"] { height:490px; }
+.leaflet-container { background:#c5e0e3; }
+.leaflet-atlas-tiles-pane { filter:saturate(.6) contrast(.93) brightness(1.04); }
+.leaflet-control-container a { color:#304453; }
+.leaflet-control-attribution { background:#fffffff0; font-size:9px; font-weight:500; }
+.leaflet-control-zoom a { color:#283d50; }
+.leaflet-control-zoom.leaflet-bar, .map-tools { border:1px solid #cbd2d2; background:#fff; border-radius:10px; overflow:hidden; box-shadow:0 2px 8px #243a4620; }
+.map-tools { display:flex; padding:3px; gap:2px; }
+.map-tools button { font:600 12px/1.2 "Inter",Arial,sans-serif; padding:9px 12px; color:#394450; background:#fff; border:0; border-radius:7px; cursor:pointer; }
+.map-tools button[aria-pressed="true"] { background:#293440; color:white; }
+.map-tools button:hover { background:#e5edef; color:#172b39; }
+.map-tools button:focus-visible, .leaflet-interactive:focus-visible { outline:3px solid #6649ab; outline-offset:-2px; }
+.map-label { width:max-content!important; white-space:nowrap; text-transform:uppercase; letter-spacing:.135em; text-shadow:0 1px 2px white,1px 0 3px white,-1px 0 3px white; color:#465357; font:700 11px/1 "Inter",Arial,sans-serif; pointer-events:none; }
+.map-label span { display:block; transform:translate(-50%,-50%); }
+.map-label.water { color:#4b7b88; text-shadow:0 0 3px #daf1f0; font-size:9px; font-style:italic; letter-spacing:.09em; }
+.map-label.district { color:#687374; font-size:8px; letter-spacing:.09em; }
+.marker-wrap { background:transparent; border:0; }
+.marker-dot { display:grid; place-items:center; width:100%; height:100%; border-radius:50%; box-sizing:border-box; border:2px solid white; box-shadow:0 1px 5px #223a4c55; background:#f7f9f9; color:#34535f; font:bold 12px/1 Arial,sans-serif; }
+.marker-dot.meeting { background:#5138a1; color:white; width:34px; height:34px; border:3px solid white; font-size:17px; box-shadow:0 0 0 5px #5940a229, 0 2px 7px #23314855; }
+.marker-dot.alternative { background:#eee9ff; border-color:#574492; color:#503b90; }
+.marker-dot.nearby { background:#fff9ec; border-color:#ad6d25; color:#975f19; }
+.marker-dot.origin { background:#006965; color:white; }
+.marker-dot.station { background:white; border:2px solid #273d50; }
+.marker-dot.boarding { display:flex; overflow:hidden; border-radius:20px; }
+.marker-dot.boarding b { display:grid; place-items:center; flex:1; height:100%; color:white; font:700 12px/1 Arial,sans-serif; }
+.marker-dot.door { background:#54716d; }
+.leaflet-popup-content { margin:13px 18px 14px; font:13px/1.5 "Inter",Arial,sans-serif; }
+.leaflet-popup-content strong,.leaflet-popup-content small,.leaflet-popup-content a,.leaflet-popup-content span { display:block; }
+.leaflet-popup-content strong { font-size:15px; color:#182b39; }
+.leaflet-popup-content small { color:#525f66; font-size:12px; }
+.leaflet-popup-content a { width:fit-content; margin-top:5px; }
+.leaflet-popup-content a img { display:inline-block; width:44px; height:auto; object-fit:contain; }
+.map-key { display:flex; gap:9px; flex-wrap:wrap; padding:6px 8px; background:#fffffff2; border-radius:6px; font:600 10px/1.2 "Inter",Arial,sans-serif; color:#33424a; }
+.map-key { max-width:240px; row-gap:5px; }
+.map-key span:before { content:""; display:inline-block; width:12px; border-top:3px solid #53616a; margin-right:4px; vertical-align:middle; }
+.map-key .riders { flex-basis:100%; display:flex; flex-wrap:wrap; gap:8px; }
+.map-key .riders span:before { width:8px; height:8px; border:0; border-radius:50%; background:var(--rider); }
+.map-key .walk:before { border-top-style:dashed; }
+.map-key .ferry:before { border-top:3px double #53616a; }
+.map-key .link:before { border-top-style:dotted; }
+@media(max-width:700px) { .map, .map[data-overview="true"] { height:350px; } .map-label { font-size:10px; } .map-key { max-width:200px; } }

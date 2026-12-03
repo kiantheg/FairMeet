@@ -1,8 +1,8 @@
-label { display: block; margin-bottom: .4rem; font-size: .875rem; }
+label { display: block; margin-bottom: .4rem; font-size: .82rem; font-weight: 600; }
 input {
     box-sizing: border-box; width: 100%; padding: .55rem .75rem;
-    color: var(--st-text-color); background: var(--st-secondary-background-color);
-    border: 1px solid transparent; border-radius: .5rem; font: inherit;
+    color: var(--st-text-color); background: #f7f8f4;
+    border: 1px solid #cfd5ca; border-radius: 7px; font: inherit;
 }
 input:focus { outline: 2px solid var(--st-primary-color); outline-offset: -2px; }
 [popover] {
