@@ -99,17 +99,17 @@ function drawResults(map, data) {
         L.polyline(path.points, {...style, color:riders.get(path.rider).color, lineCap:"round"})
             .bindPopup(() => popup({title:path.title})).addTo(map);
     }
-    // Identical station coordinates can be shared by several lines or friends.
+    // One popup can list several businesses at an address, including a public meeting point.
     const at = new Map();
     for (const pin of data.markers) {
-        const key = pin.point.join(",") + pin.kind;
+        const key = pin.point.join(",") + (["meeting","alternative","nearby"].includes(pin.kind) ? "place" : pin.kind);
         const pins = at.get(key) || [];
         pins.push(pin);
         at.set(key,pins);
     }
-    // Put transit markers before the venue so the actual meeting point stays reachable.
     for (const pins of at.values()) {
-        const pin = pins[0], [size, symbol, order] = icons[pin.kind];
+        const pin = pins.find(p => p.kind === "meeting") || pins[0];
+        const [size, symbol, order] = icons[pin.kind];
         const dot = element("span",symbol,"marker-dot " + pin.kind);
         let width = size;
         let title = pin.title;
@@ -130,20 +130,24 @@ function drawResults(map, data) {
             const body = element("div");
             for (const p of pins) body.append(popup(p));
             return body;
-        });
+        }, {maxHeight:200});
         if (pin.kind === "meeting") marker.bindTooltip(element("strong",pin.title), {direction:"top", offset:[0,-16]});
     }
-    if (data.paths.length) {
+    if (data.markers.length) {
         const key = L.control({position:"bottomleft"});
         key.onAdd = () => {
             const box = element("div",null,"map-key");
+            const places = element("div",null,"places");
+            places.append(element("span","Meeting point","meeting"));
+            if (data.markers.some(p => p.kind === "nearby")) places.append(element("span","Nearby place","nearby"));
+            box.append(places);
             const roster = element("div",null,"riders");
             for (const [name,rider] of riders) {
                 const friend = element("span",name);
                 friend.style.setProperty("--rider",rider.color);
                 roster.append(friend);
             }
-            box.append(roster);
+            if (riders.size) box.append(roster);
             for (const kind of Object.keys(kinds)) {
                 if (data.paths.some(p => p.kind === kind)) box.append(element("span",kinds[kind].label,kind));
             }
@@ -159,6 +163,11 @@ export default function routeMap({parentElement, data}) {
     canvas.disposeMap?.();
     canvas.dataset.overview = Boolean(data.overview);
     canvas.setAttribute("aria-label",data.overview ? "Interactive NYC subway map" : "Interactive meetup and route map");
+    const view = JSON.stringify([data.area, data.private]);
+    // Browsing the next page of places keeps the map on the neighborhood.
+    let inNeighborhood = !data.overview && canvas.dataset.view === view && canvas.dataset.nearby === "true";
+    canvas.dataset.view = view;
+    canvas.dataset.nearby = String(inNeighborhood);
     const map = L.map(canvas, {zoomControl:false, scrollWheelZoom:false, zoomAnimation:false, minZoom:9, maxZoom:19, zoomSnap:.25,
                               maxBounds:[[40.36,-74.5],[41.04,-73.48]], maxBoundsViscosity:.8});
     for (const [name,level] of [["atlasBase",210],["atlasTiles",240],["atlasTracks",300],["atlasNames",310]]) {
@@ -194,10 +203,9 @@ export default function routeMap({parentElement, data}) {
         }
         map.fitBounds(L.latLngBounds(pts), {paddingTopLeft:[33,49],paddingBottomRight:[33,42],maxZoom:16});
     }
-    if (!data.overview) frame(false);
+    if (!data.overview) frame(inNeighborhood);
     map.on("zoomend",serviceLayer);
     serviceLayer();
-    let inNeighborhood = false;
     const views = L.control({position:"topleft"});
     views.onAdd = () => {
         const box = element("div",null,"map-tools");
@@ -206,13 +214,14 @@ export default function routeMap({parentElement, data}) {
         const buttons = labels.map((label,index) => {
             const btn = element("button",label);
             btn.type = "button";
-            btn.setAttribute("aria-pressed",String(index===0));
+            btn.setAttribute("aria-pressed",String(index===Number(inNeighborhood)));
             btn.onclick = () => {
                 if (data.overview) {
                     streetView = Boolean(index);
                     serviceLayer();
                 } else {
                     inNeighborhood = Boolean(index);
+                    canvas.dataset.nearby = String(inNeighborhood);
                     frame(inNeighborhood);
                 }
                 buttons.forEach((b,i) => b.setAttribute("aria-pressed",String(i===index)));

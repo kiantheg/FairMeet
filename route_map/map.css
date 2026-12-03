@@ -36,8 +36,10 @@
 .map-key { display:flex; gap:9px; flex-wrap:wrap; padding:6px 8px; background:#fffffff2; border-radius:6px; font:600 10px/1.2 "Inter",Arial,sans-serif; color:#33424a; }
 .map-key { max-width:240px; row-gap:5px; }
 .map-key span:before { content:""; display:inline-block; width:12px; border-top:3px solid #53616a; margin-right:4px; vertical-align:middle; }
-.map-key .riders { flex-basis:100%; display:flex; flex-wrap:wrap; gap:8px; }
+.map-key .riders, .map-key .places { flex-basis:100%; display:flex; flex-wrap:wrap; gap:8px; }
 .map-key .riders span:before { width:8px; height:8px; border:0; border-radius:50%; background:var(--rider); }
+.map-key .places .meeting:before { content:"★"; color:#5138a1; border:0; width:auto; }
+.map-key .places .nearby:before { width:7px; height:7px; border:2px solid #ad6d25; border-radius:50%; background:#fff9ec; box-sizing:border-box; }
 .map-key .walk:before { border-top-style:dashed; }
 .map-key .ferry:before { border-top:3px double #53616a; }
 .map-key .link:before { border-top-style:dotted; }

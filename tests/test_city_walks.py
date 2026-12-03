@@ -72,7 +72,7 @@ class AddressWalkingTest(unittest.TestCase):
                              {(origin, local): 1})
 
     def test_door_walks_and_direct_walk_compete_without_caching_private_coordinates(self):
-        place = SimpleNamespace(id="Market", name="Market steps", point=(40.7, -74.0))
+        place = SimpleNamespace(id="Market", meeting_point="Market steps", point=(40.7, -74.0))
         origin = (40.72, -74.0)
         door = Door("Broadway stairs", (40.701, -74.0), ("A",), True, True, "N", 2)
         network = SimpleNamespace(platforms={"A": ("AN",)})
@@ -96,8 +96,8 @@ class AddressWalkingTest(unittest.TestCase):
 
     def test_sparse_neighborhood_keeps_direct_walking_without_a_nearby_station(self):
         origin = (40.60, -73.75)
-        place = SimpleNamespace(id="Local", name="Coffee shop", point=origin)
-        remote = SimpleNamespace(id="Distant", name="Market", point=(40.88, -74.0))
+        place = SimpleNamespace(id="Local", meeting_point="Coffee shop", point=origin)
+        remote = SimpleNamespace(id="Distant", meeting_point="Market", point=(40.88, -74.0))
         with patch("city_walks.urlopen") as request:
             riders, _ = prepare_walks(SimpleNamespace(platforms={}), [origin], [place, remote])
         request.assert_not_called()

@@ -36,7 +36,7 @@
 [data-testid="stMain"] .fm-panel-title {
   font-size: 23px; line-height: 1.2; font-weight: 620; letter-spacing: -.044em; margin: 0; padding: 0;
 }
-[data-testid="stForm"], .st-key-map-panel, [class*="st-key-venue-card-"] {
+[data-testid="stForm"], .st-key-map-panel, [class*="st-key-area-card-"] {
   background: var(--fm-white); border: 1px solid var(--fm-line); border-radius: 15px;
 }
 [data-testid="stForm"] { padding: clamp(16px, 2vw, 27px); }
@@ -53,6 +53,9 @@
 .fm-note { margin: 0; font-size: .82rem; line-height: 1.45; color: var(--fm-muted); }
 .fm-key { display: flex; align-items: center; gap: 10px; }
 .fm-key::before { content: ""; width: 29px; height: 6px; border-radius: 3px; background: linear-gradient(90deg, #378270 0 31%, transparent 31% 34%, #de814e 34% 65%, transparent 65% 69%, #6367a6 69% 100%); }
+.fm-area h2 { font-size: clamp(21px, 2.2vw, 30px); line-height: 1.15; margin: .35rem 0 .2rem; padding: 0; letter-spacing: -.035em; }
+.fm-area p { color: var(--fm-muted); font-size: .9rem; margin: 0; }
+.st-key-nearby-browser { padding: clamp(14px, 1.5vw, 22px); background: var(--fm-white); border: 1px solid var(--fm-line); border-radius: 15px; gap: .55rem; }
 .fm-venue h3 { margin: 3px 0 4px; padding: 0; letter-spacing: -.04em; font-size: 22px; }
 .fm-kind { color: var(--fm-green); }
 .fm-venue p, .fm-nearby p { margin: 0 0 .3rem; font-size: .88rem; }
@@ -61,8 +64,8 @@
 .fm-rating { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: .82rem; }
 .fm-rating a { display: inline-flex; align-items: center; gap: 5px; }
 .fm-rating img { display: inline-block; width: auto; margin: 0; }
-[class*="st-key-venue-card-"] { padding: 14px 17px; gap: .45rem; }
-.st-key-venue-card-active { border: 2px solid var(--fm-green); padding: 13px 16px; }
+[class*="st-key-area-card-"] { padding: 14px 17px; gap: .45rem; }
+.st-key-area-card-active { border: 2px solid var(--fm-green); padding: 13px 16px; }
 .fm-nearby { border-top: 1px solid var(--fm-line); padding: 12px 0; }
 .fm-masthead nav { display: flex; align-items: center; gap: 18px; }
 .fm-masthead nav a { display: none; color: var(--fm-green); font-size: .85rem; font-weight: 600; }

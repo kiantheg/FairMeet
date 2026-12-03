@@ -62,13 +62,3 @@ class GroupRankingTest(unittest.TestCase):
             rank_areas(commitments),
             ["Fort Greene", "Union Square", "Jackson Heights"],
         )
-
-    def test_ratings_and_review_counts_break_close_calls_after_route_fairness(self):
-        times = {"average": (20, 22), "favorite": (20, 23), "few reviews": (20, 23),
-                 "much less balanced": (17, 24), "too far": (29, 30)}
-        ratings = {"average": (4.2, 400), "favorite": (4.8, 500), "few reviews": (4.8, 4),
-                   "much less balanced": (5, 1200), "too far": (5, 1000)}
-        self.assertEqual(rank_areas(times, ratings=ratings), ["favorite", "few reviews", "average"])
-        self.assertEqual(rank_areas(times)[0], "average")
-        self.assertEqual(rank_areas({"close": (21,), "rated": (22,), "far": (30,)},
-                                    ratings={"rated": (4.5, 30), "far": (5, 100)})[0], "rated")

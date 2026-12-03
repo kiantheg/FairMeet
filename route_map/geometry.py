@@ -35,16 +35,20 @@ def _ride_shape(network, train, stop_ids):
     return shape[indices[0]:indices[-1] + 1], True
 
 
-def route_payload(network, result, meeting, nearby=(), *, recommendations=(), private_rider=None, origins=None):
+def place_markers(meeting, alternatives, nearby):
+    areas = {area.id: area for area in (meeting, *alternatives)}
+    markers = [dict(point=a.point, kind="meeting" if a.id == meeting.id else "alternative",
+                    title=a.name, detail=f"Meet at {a.meeting_point} · {a.borough}")
+               for a in areas.values()]
+    markers.extend(dict(point=v.point, kind="nearby", title=v.name,
+                        detail=" · ".join(filter(None, (v.kind, v.address))),
+                        source=v.source, url=v.url, foursquare=v.foursquare_url) for v in nearby)
+    return markers
+
+
+def journey_layers(network, result, meeting, *, private_rider=None, origins=None):
     """Public routes start at boarding stations. Opting in adds only that friend's first walk."""
     markers, paths = [], []
-    venues = {v.id: (v, "nearby") for v in nearby}
-    venues.update((v.id, (v, "alternative")) for v in recommendations)
-    venues[meeting.id] = (meeting, "meeting")
-    for venue, role in venues.values():
-        markers.append(dict(point=venue.point, kind=role, title=venue.name,
-                            detail=" · ".join(filter(None, [venue.kind, venue.address])),
-                            source=venue.source, url=venue.url, foursquare=getattr(venue, "foursquare_url", "")))
 
     def pin(point, kind, title, detail):
         if point is not None:
@@ -73,7 +77,7 @@ def route_payload(network, result, meeting, nearby=(), *, recommendations=(), pr
         who = trip.name + " · "
         pin(origin, "origin", trip.name, "Private starting point")
         if not journey.legs:
-            walk(origin, meeting.point, who + "Walk to " + meeting.name, False)
+            walk(origin, meeting.point, who + "Walk to " + meeting.meeting_point, False)
             continue
         entry = _door_points().get(journey.entrance.door) if journey.entrance else None
         first = network.stop_points.get(journey.legs[0].from_stop)
@@ -110,7 +114,8 @@ def route_payload(network, result, meeting, nearby=(), *, recommendations=(), pr
             pin(exit_point, "door", journey.exit.door, who + "Street exit")
             if last is not None and last != exit_point:
                 line([last, exit_point], "link", who + "Platform to street exit · schematic")
-            walk(exit_point, meeting.point, who + f"Walk {duration(journey.exit.street_minutes)} to " + meeting.name, True)
+            walk(exit_point, meeting.point,
+                 who + f"Walk {duration(journey.exit.street_minutes)} to " + meeting.meeting_point, True)
         elif last is not None and last != meeting.point:
             line([last, meeting.point], "link", who + "Final walk · exit path unavailable")
-    return dict(markers=markers, paths=paths, center=meeting.point, private=private_rider)
+    return markers, paths

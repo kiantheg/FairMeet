@@ -4,7 +4,6 @@ import csv
 import gzip
 import io
 import json
-import math
 import os
 import re
 import unicodedata
@@ -21,8 +20,10 @@ from urllib.parse import urlencode, urlsplit
 from urllib.request import Request, urlopen
 from zoneinfo import ZoneInfo
 
+from city_walks import Point, _km
 
-Point = tuple[float, float]
+
+NEARBY_RADIUS_KM = 1
 CITY = "https://data.cityofnewyork.us/resource/"
 FSQ_SEARCH = "https://places-api.foursquare.com/places/search"
 # Parent category IDs from https://docs.foursquare.com/data-products/docs/categories
@@ -227,16 +228,7 @@ def _foursquare_venue(place, shapes, kind):
         return None
 
 
-def _search_cells(origins):
-    # Transmit only the centers of ~3 km public grid cells. Cover the group's
-    # midpoint and the approaches from each side.
-    midpoint = tuple(sum(axis) / len(origins) for axis in zip(*origins))
-    centers = [midpoint, *(tuple((a + b) / 2 for a, b in zip(origin, midpoint)) for origin in origins)]
-    return dict.fromkeys((f"{round(lat / .03) * .03:.2f}", f"{round(lon / .04) * .04:.2f}")
-                         for lat, lon in centers)
-
-
-def _rated_search(source, cells, deadline, kind, key):
+def _rated_search(source, meeting_points, deadline, kind, key):
     if source == "Yelp":
         endpoint, rows_field, parse = YELP_SEARCH, "businesses", _yelp_venue
         params = {"categories": CATEGORIES[kind], "open_at": int(deadline.timestamp()), "sort_by": "rating"}
@@ -249,11 +241,11 @@ def _rated_search(source, cells, deadline, kind, key):
                                              "date_closed,unresolved_flags,rating,stats,placemaker_url"}
     venues = {}
     failed = False
-    for lat, lon in cells:
+    for lat, lon in meeting_points:
         location = {"latitude": lat, "longitude": lon} if source == "Yelp" else {"ll": f"{lat},{lon}"}
         try:
             shapes = _borough_shapes()
-            raw = _fetch(endpoint, {**params, **location, "radius": 4500, "limit": 50}, bearer=key)
+            raw = _fetch(endpoint, {**params, **location, "radius": 1000 * NEARBY_RADIUS_KM, "limit": 50}, bearer=key)
             businesses = json.loads(raw)[rows_field]
             if not isinstance(businesses, list):
                 raise ValueError
@@ -264,7 +256,7 @@ def _rated_search(source, cells, deadline, kind, key):
             continue
         for business in businesses:
             venue = parse(business, shapes, kind)
-            if venue:
+            if venue and _km((lat, lon), venue.point) <= NEARBY_RADIUS_KM:
                 venues[venue.id] = venue
     return tuple(venues.values()), failed
 
@@ -276,9 +268,7 @@ def _name_key(venue):
 def _same_location(left, right):
     # Demand a close pin and matching street addresses. Where one provider has
     # no street number, accept only a near-identical pin.
-    lat, lon = left.point
-    distance = math.hypot((lat - right.point[0]) * 111_195,
-                          (lon - right.point[1]) * 111_195 * math.cos(math.radians(lat)))
+    distance = 1000 * _km(left.point, right.point)
     streets = [v.address.partition(",")[0].casefold() for v in (left, right)]
     if not all(re.match(r"\d", street) for street in streets):
         return distance <= 12
@@ -309,29 +299,43 @@ def _combine(yelp, foursquare):
     return tuple(venues.values())
 
 
-def discover_venues(origins: Sequence[Point], deadline: datetime, kind: str = "All") -> VenueSearch:
-    """Discover actual destinations before routing. Exact origin coordinates stay local."""
-    if kind not in CATEGORIES or not origins or deadline.utcoffset() is None:
-        raise ValueError("Choose a venue category, at least one starting point and an NYC meetup time.")
+def discover_venues(meeting_points: Sequence[Point], deadline: datetime, kind: str = "All") -> VenueSearch:
+    """Search around recommended public meeting points, after group routing is complete."""
+    if kind not in CATEGORIES or deadline.utcoffset() is None:
+        raise ValueError("Choose a venue category and an NYC meetup time.")
+    points = tuple(dict.fromkeys(meeting_points))
+    if not points:
+        return VenueSearch((), "")
     found = {}
     notices = []
-    cells = _search_cells(origins)
     for source, variable in (("Yelp", "YELP_API_KEY"), ("Foursquare", "FOURSQUARE_API_KEY")):
         key = os.environ.get(variable)
         if key:
-            places, failed = _rated_search(source, cells, deadline, kind, key)
+            places, failed = _rated_search(source, points, deadline, kind, key)
             if places:
                 found[source] = places
             if failed:
                 notices.append(f"Some {source} searches were unavailable." if places else f"{source} search is unavailable.")
             elif not places:
-                notices.append(f"{source} returned no NYC venues open at the meetup time.")
-    if found:
-        venues = _combine(found["Yelp"], found["Foursquare"]) if len(found) == 2 else next(iter(found.values()))
-        return VenueSearch(venues, " and ".join(found), " ".join(notices))
-    try:
-        directory = _directory(int(monotonic() // 3600))
-    except (OSError, EOFError, HTTPException, ValueError, csv.Error):
-        raise ValueError("The live NYC venue directory is unavailable. Try again shortly.") from None
-    notices.append("NYC Health listings have no customer ratings or opening hours.")
-    return VenueSearch(tuple(v for v in directory if kind == "All" or v.kind == kind), "NYC Health", " ".join(notices))
+                notices.append(f"{source} returned no nearby venues open at the meetup time.")
+
+    rated = _combine(found.get("Yelp", ()), found.get("Foursquare", ()))
+    uncovered = [p for p in points if not any(_km(p, v.point) <= NEARBY_RADIUS_KM for v in rated)]
+    listings = list(rated)
+    sources = list(found)
+    if uncovered:
+        try:
+            directory = _directory(int(monotonic() // 3600))
+        except (OSError, EOFError, HTTPException, ValueError, csv.Error):
+            notices.append("The NYC venue directory is unavailable. Nearby listings may be missing.")
+        else:
+            by_name = defaultdict(list)
+            for v in rated:
+                by_name[_name_key(v)].append(v)
+            for v in directory:
+                if (kind == "All" or v.kind == kind) and any(_km(p, v.point) <= NEARBY_RADIUS_KM for p in uncovered):
+                    if not any(_same_location(v, other) for other in by_name.get(_name_key(v), ())):
+                        listings.append(v)
+            sources.append("NYC Health")
+            notices.append("NYC Health listings have no customer ratings or opening hours.")
+    return VenueSearch(tuple(listings), " and ".join(sources), " ".join(notices))

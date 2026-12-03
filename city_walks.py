@@ -214,13 +214,13 @@ def _walks_from(origin, points, url):
     return times
 
 
-# Only public station exits and businesses use the shared cache.
+# Only public station exits and meeting points use the shared cache.
 _public_durations = lru_cache(maxsize=128)(_durations)
 
 
-def _venue_walks(places, platforms, url, station_limit=4):
+def _exit_walks(places, platforms, url, station_limit=4):
     walks = {}
-    # Nearby venues often share exits. Route several exits to several venues at once.
+    # Batch exit-to-meeting-point walks in the same matrix.
     ordered = sorted(places, key=lambda p: (round(p.point[0], 2), p.point[1], p.id))
     for start in range(0, len(ordered), 6):
         batch = ordered[start:start + 6]
@@ -240,11 +240,11 @@ def prepare_walks(network, origins, places):
     if not places:
         return [Rider(f"Friend {n}", {}) for n in range(1, len(origins) + 1)], []
     url = _matrix_url()
-    walks = _venue_walks(places, network.platforms, url)
+    walks = _exit_walks(places, network.platforms, url)
     missing = [p for p in places if not walks[p.id]]
     if missing and network.platforms:
-        walks.update(_venue_walks(missing, network.platforms, url, station_limit=12))
-    areas = [MeetingArea(p.id, p.name, walks[p.id]) for p in places]
+        walks.update(_exit_walks(missing, network.platforms, url, station_limit=12))
+    areas = [MeetingArea(p.id, p.meeting_point, walks[p.id]) for p in places]
 
     @cache
     def from_origin(origin):

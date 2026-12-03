@@ -1,6 +1,7 @@
 import io
 import json
 import unittest
+from contextlib import ExitStack
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -10,7 +11,8 @@ from zipfile import ZipFile
 from citywide_transit import load_subway_network
 from planner import AreaResult, MeetingArea, RiderTiming
 from city_walks import walking_path
-from route_map.geometry import route_payload
+from area_catalog import Area
+from route_map import show_route_map
 from routing import Journey
 from station_access import DoorWalk
 from venues import Venue
@@ -18,6 +20,10 @@ from venues import Venue
 
 class RouteMapTest(unittest.TestCase):
     def setUp(self):
+        stack = ExitStack()
+        self.addCleanup(stack.close)
+        stack.enter_context(patch("route_map.st.session_state", {}))
+        stack.enter_context(patch("route_map._component", return_value=lambda *, key, data: data))
         directory = TemporaryDirectory()
         self.addCleanup(directory.cleanup)
         path = Path(directory.name, "feed.zip")
@@ -35,8 +41,9 @@ class RouteMapTest(unittest.TestCase):
             for name, table in tables.items():
                 z.writestr(name + ".txt", table)
         self.network = load_subway_network(path, date(2026, 12, 3), door_links=())
-        self.meeting = Venue("v1", "Cafe", (40.73, -74.01), "Coffee", "10 Main St", "Queens")
-        self.area = MeetingArea("v1", "Cafe", {})
+        self.meeting = Area(id="a1", name="Bridge District", point=(40.73, -74.01),
+                            meeting_point="Main Street plaza entrance", borough="Queens")
+        self.area = MeetingArea(self.meeting.id, self.meeting.meeting_point, {})
         self.nearby = Venue("v2", "Market", (40.731, -74.01), "Food", "12 Main St", "Queens")
         leg = self.network.timetable.runs["t"][-1]
         self.result = AreaResult(self.area, (
@@ -48,13 +55,16 @@ class RouteMapTest(unittest.TestCase):
         with patch("route_map.geometry._door_points", return_value={"Exit": door}), \
              patch("route_map.geometry._public_walk_shape", return_value=[door, midpoint, self.meeting.point]) as public, \
              patch("route_map.geometry.walking_path") as private:
-            payload = route_payload(self.network, self.result, self.meeting, [self.nearby],
+            payload = show_route_map(self.network, self.result, self.meeting, [self.nearby],
                                     recommendations=[self.meeting], origins={"Friend 2": (40.712345, -73.98)})
         paths = {p["kind"]: p for p in payload["paths"]}
         self.assertEqual(paths["train"]["points"], ((40.71, -74), (40.714, -73.99), (40.72, -74)))
         self.assertIn(midpoint, paths["walk"]["points"])
         self.assertIn("schematic", paths["link"]["title"])
-        self.assertEqual([m["kind"] for m in payload["markers"][:2]], ["nearby", "meeting"])
+        self.assertEqual([m["kind"] for m in payload["markers"][:2]], ["meeting", "nearby"])
+        self.assertEqual(payload["markers"][0]["title"], self.meeting.name)
+        self.assertIn(self.meeting.meeting_point, payload["markers"][0]["detail"])
+        self.assertIn(self.meeting.meeting_point, paths["walk"]["title"])
         self.assertNotIn("40.712345", json.dumps(payload))
         private.assert_not_called()
         self.assertEqual(public.call_args.args[:2], (door, self.meeting.point))
@@ -62,7 +72,7 @@ class RouteMapTest(unittest.TestCase):
     def test_shared_boarding_identifies_each_rider_without_origin_markers(self):
         ride = self.result.trips[0].journey
         two = AreaResult(self.area, tuple(RiderTiming(name, ride, 1100) for name in ("Friend 1", "Friend 3")), 15)
-        payload = route_payload(self.network, two, self.meeting)
+        payload = show_route_map(self.network, two, self.meeting)
         boardings = [(p["rider"], p["point"]) for p in payload["markers"] if p["kind"] == "boarding"]
         self.assertEqual(boardings, [("Friend 1", (40.71, -74)), ("Friend 3", (40.71, -74))])
         self.assertEqual({p["rider"] for p in payload["paths"]}, {"Friend 1", "Friend 3"})
@@ -71,12 +81,25 @@ class RouteMapTest(unittest.TestCase):
     def test_private_direct_walker_only_gets_their_own_route_and_an_honest_fallback(self):
         origins = {"Friend 1": (40.76661, -74.01), "Friend 2": (40.75552, -74.01)}
         with patch("route_map.geometry.walking_path", side_effect=TimeoutError) as private:
-            payload = route_payload(self.network, self.result, self.meeting, private_rider="Friend 2", origins=origins)
+            payload = show_route_map(self.network, self.result, self.meeting, private_rider="Friend 2", origins=origins)
         self.assertEqual(private.call_args.args[:2], (origins["Friend 2"], self.meeting.point))
         self.assertNotIn("40.76661", json.dumps(payload))
         self.assertEqual(payload["paths"][0]["kind"], "link")
         self.assertIn("walking path unavailable", payload["paths"][0]["title"])
         self.assertEqual({m["kind"] for m in payload["markers"]}, {"meeting", "origin"})
+
+    def test_browsing_new_places_keeps_the_timed_route_to_the_same_meeting_point(self):
+        origin = (40.75552, -74.01)
+        view = {"private_rider": "Friend 2", "origins": {"Friend 2": origin}}
+        with patch("route_map.geometry.walking_path", return_value=[origin, self.meeting.point]) as walk:
+            original = show_route_map(self.network, self.result, self.meeting, **view)
+            browsed = show_route_map(self.network, self.result, self.meeting, [self.nearby], **view)
+            public = show_route_map(self.network, self.result, self.meeting, [self.nearby])
+        walk.assert_called_once()
+        self.assertEqual(original["paths"], browsed["paths"])
+        self.assertEqual(browsed["paths"][0]["points"][-1], self.meeting.point)
+        self.assertEqual([p["title"] for p in browsed["markers"] if p["kind"] == "nearby"], ["Market"])
+        self.assertNotIn("40.75552", json.dumps(public))
 
     def test_walking_shape_uses_the_configured_pedestrian_service_and_converts_geojson(self):
         response = {"routes": [{"duration": 900, "geometry": {"type": "LineString", "coordinates":

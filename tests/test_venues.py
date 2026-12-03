@@ -10,7 +10,7 @@ import venues
 
 
 WHEN = datetime(2026, 12, 3, 18, 30, tzinfo=ZoneInfo("America/New_York"))
-ORIGINS = ((40.719123, -74.005678), (40.837654, -73.918765))
+PUBLIC_POINTS = ((40.72, -73.98), (40.724, -73.984))
 
 
 def inspection(camis, name, *, action="Violations cited", day="2026-11-15", **fields):
@@ -42,8 +42,8 @@ class VenueTests(unittest.TestCase):
         with patch.dict(os.environ, {"YELP_API_KEY": "", "FOURSQUARE_API_KEY": ""}), patch.object(venues, "_city_rows", return_value=rows):
             venues._directory.cache_clear()
             self.addCleanup(venues._directory.cache_clear)
-            all_food = venues.discover_venues(ORIGINS, WHEN)
-            coffee = venues.discover_venues(ORIGINS, WHEN, "Coffee")
+            all_food = venues.discover_venues([(40.69, -73.99)], WHEN)
+            coffee = venues.discover_venues([(40.69, -73.99)], WHEN, "Coffee")
         self.assertEqual({v.name for v in all_food.venues}, {"Dean Cafe", "Duplicate Kitchen"})
         cafe, = coffee.venues
         self.assertEqual((cafe.id, cafe.kind, cafe.address), ("nyc:1", "Coffee", "88 Dean Street, Brooklyn 11217"))
@@ -51,14 +51,14 @@ class VenueTests(unittest.TestCase):
         self.assertEqual(coffee.source, "NYC Health")
         self.assertIn("opening hours", coffee.notice)
 
-    def test_yelp_search_uses_shared_cells_and_real_review_data(self):
+    def test_yelp_search_uses_the_recommended_public_points_and_real_review_data(self):
         outside = {**BUSINESS, "id": "new-jersey", "coordinates": {"latitude": 40.72, "longitude": -74.06}}
         body = json.dumps({"businesses": [BUSINESS, outside, {**BUSINESS, "id": "closed", "is_closed": True}]}).encode()
         shapes = [("Manhattan", (-74.01, 40.70, -73.95, 40.78), [BLOCK])]
         with (patch.dict(os.environ, {"YELP_API_KEY": "test-key", "FOURSQUARE_API_KEY": ""}),
               patch.object(venues, "_borough_shapes", return_value=shapes),
               patch.object(venues, "_fetch", return_value=body) as fetch):
-            result = venues.discover_venues(ORIGINS, WHEN, "Coffee")
+            result = venues.discover_venues(PUBLIC_POINTS, WHEN, "Coffee")
         self.assertEqual(result.source, "Yelp")
         cafe, = result.venues
         self.assertEqual((cafe.rating, cafe.review_count, cafe.open_at_meetup, cafe.url), (4.6, 38, True, BUSINESS["url"]))
@@ -69,7 +69,8 @@ class VenueTests(unittest.TestCase):
             self.assertEqual(params["categories"], "coffee,cafes")
             self.assertEqual(params["open_at"], int(WHEN.timestamp()))
             self.assertEqual(params["limit"], 50)
-            self.assertNotIn((float(params["latitude"]), float(params["longitude"])), ORIGINS)
+            self.assertIn((params["latitude"], params["longitude"]), PUBLIC_POINTS)
+            self.assertEqual(params["radius"], 1000)
 
     def test_two_services_and_a_different_branch_of_the_same_cafe(self):
         fsq_place = {"fsq_place_id": "match", "name": "Linden Café", "latitude": 40.7201, "longitude": -73.98,
@@ -91,7 +92,7 @@ class VenueTests(unittest.TestCase):
         with (patch.dict(os.environ, {"YELP_API_KEY": "test", "FOURSQUARE_API_KEY": "test"}),
               patch.object(venues, "_borough_shapes", return_value=shapes),
               patch.object(venues, "_fetch", side_effect=fetch)):
-            result = venues.discover_venues(ORIGINS, WHEN.astimezone(ZoneInfo("UTC")), "Coffee")
+            result = venues.discover_venues(PUBLIC_POINTS, WHEN.astimezone(ZoneInfo("UTC")), "Coffee")
         self.assertEqual(result.source, "Yelp and Foursquare")
         linked, other = result.venues
         self.assertEqual((linked.rating, linked.review_count, linked.ranking_rating, linked.ranking_count),
@@ -106,12 +107,27 @@ class VenueTests(unittest.TestCase):
         self.assertEqual((zero.foursquare_rating, zero.foursquare_count), (0.0, 57))
         self.assertIsNone(venues._foursquare_venue({**fsq_place, "location": []}, shapes, "All"))
 
+    def test_empty_or_unavailable_listings_do_not_discard_other_areas(self):
+        south, north = PUBLIC_POINTS[0], (40.85, -73.91)
+        cafe = venues.Venue("yelp:1", "Cafe", south, "Coffee", "1 Park St", "Manhattan", source="Yelp")
+        diner = venues.Venue("nyc:2", "Diner", north, "Food", "2 Park St", "Bronx")
+        far = venues.Venue("nyc:3", "Farther away", (40.61, -73.99), "Food", "3 Park St", "Brooklyn")
+        with (patch.dict(os.environ, {"YELP_API_KEY": "test", "FOURSQUARE_API_KEY": ""}),
+              patch.object(venues, "_rated_search", return_value=((cafe,), False)),
+              patch.object(venues, "_directory", return_value=(diner, far)) as directory):
+            result = venues.discover_venues((south, north), WHEN)
+            self.assertEqual(result.venues, (cafe, diner))
+            directory.side_effect = OSError("Unavailable")
+            partial = venues.discover_venues((south, north), WHEN)
+            self.assertEqual(partial.venues, (cafe,))
+            self.assertIn("unavailable", partial.notice)
+
     def test_quota_error_stops_calls_and_uses_public_source(self):
         with (patch.dict(os.environ, {"YELP_API_KEY": "test-key", "FOURSQUARE_API_KEY": ""}),
               patch.object(venues, "_borough_shapes", return_value=[]),
               patch.object(venues, "_fetch", side_effect=HTTPError("private-url", 429, "", {}, None)) as fetch,
               patch.object(venues, "_directory", return_value=())):
-            result = venues.discover_venues(ORIGINS, WHEN)
+            result = venues.discover_venues(PUBLIC_POINTS, WHEN)
         self.assertEqual(fetch.call_count, 1)
         self.assertEqual(result.source, "NYC Health")
         self.assertIn("Yelp search is unavailable", result.notice)
