@@ -1,5 +1,7 @@
 """Public example landmarks and estimated walk times for the Manhattan 6 corridor."""
 
+from dataclasses import replace
+
 from midtown_walks import (
     CLOCK, JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, PASSAGE_MINUTES, midtown_streets,
 )
@@ -8,6 +10,10 @@ from service_time import Minutes
 from station_access import DoorLink
 from street_walking import StreetWalk
 
+
+MAYA_START = "The Public Theater, Lafayette St entrance"
+LUIS_START = "The Morgan Library & Museum, Madison Ave entrance"
+RIDER_STARTS = {"Maya": MAYA_START, "Luis": LUIS_START, "Jo": JO_START}
 
 ASTOR_UPTOWN = "Astor Pl uptown kiosk on the traffic island at E 8th St"
 STAIRS_33_DOWNTOWN = "NW corner stairs, E 33rd St and Park Ave"
@@ -24,6 +30,7 @@ NEARBY = {
     PARK.name: "Shake Shack in the park or La Pizza & La Pasta at Eataly Flatiron",
     TERMINAL.name: "Veselka for pierogi or Grand Central Oyster Bar in the terminal",
 }
+
 
 def group_riders(jo_paths: dict[str, StreetWalk]) -> tuple[Rider, ...]:
     """Each rider starts on the sidewalk at a public landmark. Walks are minutes."""
@@ -42,6 +49,22 @@ def group_riders(jo_paths: dict[str, StreetWalk]) -> tuple[Rider, ...]:
 
 
 RIDERS = group_riders(midtown_streets().walks_from(JO_START))
+
+
+def mapped_group(
+    paths: dict[str, dict[str, StreetWalk]],
+) -> tuple[tuple[Rider, ...], tuple[MeetingArea, ...]]:
+    """Use each public origin's routes to its doors and to both meeting points."""
+    riders = []
+    for rider in RIDERS:
+        walks = paths[RIDER_STARTS[rider.name]]
+        access = {door: walks[door].minutes for door in rider.access_walks}
+        direct = {area.name: walks[area.meeting_point].minutes for area in AREAS}
+        riders.append(Rider(rider.name, access, direct))
+
+    park_exits = {door: paths[door][PARK.meeting_point].minutes for door in PARK.exit_walks}
+    return tuple(riders), (TERMINAL, replace(PARK, exit_walks=park_exits))
+
 
 # Each link is directional. Station time is separate from the walk to the door.
 DOOR_LINKS = (

@@ -5,7 +5,6 @@ from datetime import datetime, timezone
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from time import sleep
-from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 from midtown_walks import JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, TERMINAL_ENTRANCE
@@ -24,26 +23,43 @@ PUBLIC_PINS = {
 LEXINGTON_AT_42ND = {"lat": 40.7515817, "lon": -73.9760860}
 
 
-def fetch_route(endpoint: str) -> dict:
-    locations = [dict(PUBLIC_PINS[JO_START], type="break")]
-    if endpoint == TERMINAL_ENTRANCE:
-        locations.append(dict(LEXINGTON_AT_42ND, type="through"))
-    locations.append(dict(PUBLIC_PINS[endpoint], type="break"))
+def fetch_pedestrian_route(route_id: str, start: dict, end: dict, *, via: dict | None = None) -> dict:
+    locations = [dict(start, type="break")]
+    if via is not None:
+        locations.append(dict(via, type="through"))
+    locations.append(dict(end, type="break"))
     params = {
-        "id": endpoint,
+        "id": route_id,
         "locations": locations,
         "costing": "pedestrian",
         "language": "en-US",
         "units": "kilometers",
         "shape_format": "polyline6",
     }
-    query = urlencode({"json": json.dumps(params, separators=(",", ":"))}, quote_via=quote)
-    request = Request(SERVICE + "?" + query, headers={
+    request = Request(SERVICE, data=json.dumps(params).encode("utf-8"), headers={
+        "Content-Type": "application/json",
         "User-Agent": "FairMeet/0.1 (NYC public landmark demo; github.com/kiantheg/FairMeet)",
         "X-Client-Id": "FairMeet-public-landmark-demo",
     })
     with urlopen(request, timeout=30) as response:
         return json.load(response)
+
+
+def fetch_route(endpoint: str) -> dict:
+    via = LEXINGTON_AT_42ND if endpoint == TERMINAL_ENTRANCE else None
+    return fetch_pedestrian_route(endpoint, PUBLIC_PINS[JO_START], PUBLIC_PINS[endpoint], via=via)
+
+
+def write_sample(path: Path, sample: dict) -> None:
+    output = NamedTemporaryFile(mode="w", encoding="utf-8", dir=path.parent, delete=False)
+    temporary = Path(output.name)
+    try:
+        with output:
+            json.dump(sample, output, ensure_ascii=False, indent=2)
+            output.write("\n")
+        temporary.replace(path)
+    finally:
+        temporary.unlink(missing_ok=True)
 
 
 def refresh() -> None:
@@ -63,15 +79,7 @@ def refresh() -> None:
         "terminal_approach": {"name": "NW sidewalk, Lexington Ave and E 42nd St", **LEXINGTON_AT_42ND},
         "routes": routes,
     }
-    output = NamedTemporaryFile(mode="w", encoding="utf-8", dir=SAMPLE.parent, delete=False)
-    temporary = Path(output.name)
-    try:
-        with output:
-            json.dump(sample, output, ensure_ascii=False, indent=2)
-            output.write("\n")
-        temporary.replace(SAMPLE)
-    finally:
-        temporary.unlink(missing_ok=True)
+    write_sample(SAMPLE, sample)
 
 
 if __name__ == "__main__":

@@ -1,8 +1,15 @@
+import json
+import tempfile
 import unittest
 from fractions import Fraction
+from pathlib import Path
 
 from midtown_walks import CLOCK, JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, TERMINAL_ENTRANCE
-from valhalla_walks import jo_walks_from_responses
+from valhalla_walks import GROUP_ENDPOINTS, jo_walks_from_responses, load_group_walks
+from mta_landmarks import (
+    ASTOR_UPTOWN, LUIS_START, MAYA_START, PARK, PARK_DOWNTOWN, PARK_UPTOWN,
+    STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN,
+)
 
 
 def route(destination, seconds):
@@ -36,3 +43,46 @@ class ValhallaWalkingTest(unittest.TestCase):
                           for door in (LEX_DOWNTOWN, LEX_ELEVATOR, TERMINAL_ENTRANCE)}
                 routes[LEX_DOWNTOWN] = bad
                 jo_walks_from_responses(routes)
+
+
+class GroupWalkReplayTest(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.path = Path(directory.name) / "group.json"
+        self.routes = {origin: {end: route(f"{origin} -> {end}", 60.25) for end in ends}
+                       for origin, ends in GROUP_ENDPOINTS.items()}
+
+    def load(self):
+        self.path.write_text(json.dumps({"routes": self.routes}), encoding="utf-8")
+        return load_group_walks(self.path)
+
+    def test_pedestrian_routes_start_at_each_landmark_or_exit(self):
+        paths = self.load()
+        park = PARK.meeting_point
+        expected = {
+            MAYA_START: {ASTOR_UPTOWN, park, TERMINAL_ENTRANCE, CLOCK},
+            LUIS_START: {STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN, park, TERMINAL_ENTRANCE, CLOCK},
+            JO_START: {LEX_DOWNTOWN, LEX_ELEVATOR, park, TERMINAL_ENTRANCE, CLOCK},
+            PARK_UPTOWN: {park}, PARK_DOWNTOWN: {park},
+        }
+        self.assertEqual({start: set(walks) for start, walks in paths.items()}, expected)
+        for start, ends in expected.items():
+            for end in ends:
+                self.assertEqual(paths[start][end].nodes[0], start)
+                self.assertEqual(paths[start][end].nodes[-1], end)
+        for origin in (MAYA_START, LUIS_START, JO_START):
+            outside = paths[origin][TERMINAL_ENTRANCE]
+            self.assertEqual(paths[origin][CLOCK].nodes, (*outside.nodes, CLOCK))
+            self.assertEqual(paths[origin][CLOCK].minutes, outside.minutes + 2)
+        self.assertEqual(paths[PARK_UPTOWN][park].minutes, Fraction(61, 60))
+
+    def test_missing_park_exit_path_is_reported(self):
+        del self.routes[PARK_UPTOWN][PARK.meeting_point]
+        with self.assertRaisesRegex(ValueError, "23rd St"):
+            self.load()
+
+    def test_same_endpoint_for_another_origin_cannot_be_substituted(self):
+        self.routes[LUIS_START][TERMINAL_ENTRANCE] = self.routes[MAYA_START][TERMINAL_ENTRANCE]
+        with self.assertRaisesRegex(ValueError, "Grand Central"):
+            self.load()

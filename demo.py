@@ -13,6 +13,7 @@ from street_walking import StreetWalk
 def print_directions(
     trip: RiderTiming, area: MeetingArea, platform_names: dict[str, str] | None = None,
     walking_path: StreetWalk | None = None,
+    exit_path: StreetWalk | None = None,
 ) -> None:
     journey = trip.journey
     names = platform_names or {}
@@ -40,6 +41,8 @@ def print_directions(
         print(f"  From {names.get(exit_walk.platform, exit_walk.platform)}, "
               f"walk {duration(exit_walk.station_minutes, compact=False)} inside to {exit_walk.door}, "
               f"then {duration(exit_walk.street_minutes, compact=False)} to {area.meeting_point}.")
+        if exit_path:
+            print(f"  Exit walk | {' → '.join(exit_path.nodes)}")
 
 
 def main() -> None:

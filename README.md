@@ -2,7 +2,27 @@
 
 FairMeet uses scheduled subway and walking times to help friends choose a meetup area. Run the examples with Python 3.10 or newer.
 
-## Compare Jo’s mapped walk with the 6 train
+## Compare the three friends using mapped walks
+
+```sh
+python3 mta_group_demo.py --valhalla
+python3 mta_group_demo.py --valhalla --rider Luis
+```
+
+The group run replays 13 saved Valhalla pedestrian routes. Five connect public starting landmarks to subway entrances, six are direct street walks to the two destinations, and two connect the 23 St exits to the park. Everyone heading to the park meets on the same footpath beside the Roscoe Conkling monument. At Grand Central, the direct street walks end at the E 42nd St entrance. FairMeet adds two minutes to reach the Main Concourse clock. The station-interior times and MTA schedule are the same as in the hand-estimated example. [Park meeting point](https://www.openstreetmap.org/node/10179045535) · [Terminal entrance](https://www.openstreetmap.org/node/3842788780)
+
+The group view shows travel time, early arrival, and total commitment for each friend. Add `--rider Maya`, `--rider Luis`, or `--rider Jo` for personal directions and a comparison of walking with the best subway trip to each area.
+
+| 6:30 p.m. meeting point | Maya’s commitment | Luis’s | Jo’s | Gap |
+| --- | ---: | ---: | ---: | ---: |
+| Roscoe Conkling monument, Madison Square Park | 16m 01s | 12m 39s | 16m 06s | 3m 27s |
+| Information booth clock, Grand Central | 20m 01s | 9m 12s | 12m 36s | 10m 49s |
+
+Grand Central qualifies because its longest commitment is just 3m 55s above the park’s. The park ranks first because its gap is smaller. Luis is the one rider whose mode changes from the hand-estimated example. His mapped walk to the park takes 12m 39s, so he can leave the Morgan at 6:17:21. The best subway trip means leaving at 6:15:24. Maya takes the uptown 6 and Jo takes the downtown 6 to either area.
+
+The snapshots record the public coordinates, source service and original responses. The group snapshot also identifies the source of each public pin. FairMeet rounds each street estimate up to the next whole second when needed. To refresh both snapshots, run `python3 -m samples.fetch_jo_walks` and `python3 -m samples.fetch_group_walks`. Both commands request only the fixed public points in this example. Routing data © OpenStreetMap contributors, available under the Open Database License. [Valhalla route API](https://valhalla.github.io/valhalla/api/route/api-reference/) · [OpenStreetMap attribution and license](https://www.openstreetmap.org/copyright)
+
+### Trace Jo’s walk and train to Grand Central
 
 ```sh
 python3 mta_group_demo.py --valhalla --rider Jo --meet-by 18:31
@@ -17,9 +37,7 @@ For the December 2 schedule, the saved Valhalla routes put Jo **1m 36s** from th
 
 The train lets Jo leave **17 seconds later**. That margin depends on walking and station estimates. The direct walk includes two minutes from the exterior door to the clock. The provider’s unconstrained route passed through the terminal underground on the way to the exterior door. To model an outdoor approach, the saved request passes through the sidewalk at Lexington and E 42nd St before entering the terminal. Other terminal entrances could give Jo a different result. [Surface waypoint](https://www.openstreetmap.org/node/10168841827) · [Terminal street entrance](https://www.openstreetmap.org/node/3842788780)
 
-The command replays three saved pedestrian responses offline and rounds each outdoor duration up to the next whole second when needed. The remaining riders, Jo’s direct park walk, and station interiors use the demo’s existing estimates. To refresh the snapshot from the public Valhalla service, run `python3 -m samples.fetch_jo_walks`. Refresh sends only the fixed public landmarks in the example. Routing data © OpenStreetMap contributors, available under the Open Database License. [Valhalla pedestrian routing](https://valhalla.github.io/valhalla/api/route/api-reference/) · [Public demo service](https://valhalla.github.io/valhalla/start/introduction/) · [OpenStreetMap attribution and license](https://www.openstreetmap.org/copyright)
-
-## Compare three friends on the real 6 schedule
+## Compare against the hand-estimated walks on the same 6 schedule
 
 ```sh
 python3 mta_group_demo.py
