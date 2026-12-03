@@ -11,10 +11,10 @@ import streamlit as st
 
 from citywide_meetup import station_meetup_options
 from citywide_transit import load_subway_network
-from demo import direction_steps
+from directions import direction_steps
+from gtfs import CORRIDOR_SAMPLE
 from live_planning import apply_updates, scheduled_from
-from mta_group_demo import SAMPLE_DATE, SAMPLE_FEED, load_group_timetable
-from mta_landmarks import NEARBY, PLATFORM_NAMES
+from mta_landmarks import NEARBY, PLATFORM_NAMES, SAMPLE_DATE, load_group_timetable
 from origin_walks import TYPED_DOOR_LINKS
 from planner import plan_meetup, rank_results
 from realtime import collect_updates, service_day_start, service_minutes
@@ -36,7 +36,7 @@ def city_schedule(path, service_date, modified_ns):
 
 @st.cache_resource(show_spinner=False)
 def corridor_schedule():
-    return load_group_timetable(SAMPLE_FEED, SAMPLE_DATE, door_links=TYPED_DOOR_LINKS)
+    return load_group_timetable(CORRIDOR_SAMPLE, SAMPLE_DATE, door_links=TYPED_DOOR_LINKS)
 
 
 def train_name(network, trip_id):

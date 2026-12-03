@@ -4,10 +4,9 @@ from datetime import datetime, timezone
 from time import sleep
 
 from corridor_places import PUBLIC_PINS, coordinates
-from midtown_walks import JO_START, TERMINAL_ENTRANCE
 from mta_landmarks import (
-    ASTOR_UPTOWN, LUIS_START, MAYA_START, PARK, PARK_DOWNTOWN, PARK_UPTOWN,
-    STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN,
+    ASTOR_UPTOWN, JO_START, LUIS_START, MAYA_START, PARK, PARK_DOWNTOWN, PARK_UPTOWN,
+    STAIRS_33_DOWNTOWN, STAIRS_33_UPTOWN, TERMINAL_ENTRANCE,
 )
 from samples.fetch_jo_walks import write_sample
 from valhalla_client import SERVICE, fetch_pedestrian_route

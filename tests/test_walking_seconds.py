@@ -3,7 +3,7 @@ from contextlib import redirect_stdout
 from fractions import Fraction
 from io import StringIO
 
-from demo import print_directions
+from directions import print_directions
 from planner import MeetingArea, Rider, plan_meetup
 from routing import Connection, Timetable
 from station_access import DoorLink

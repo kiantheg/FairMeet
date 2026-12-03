@@ -7,8 +7,8 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from citywide_transit import load_subway_network
-from mta_group_demo import SAMPLE_DATE, SAMPLE_FEED
-from mta_landmarks import mapped_group
+from gtfs import CORRIDOR_SAMPLE
+from mta_landmarks import SAMPLE_DATE, mapped_group
 from realtime import LiveUpdates, Snapshot, StopChange, TripChange
 from valhalla_walks import load_group_walks
 
@@ -29,7 +29,7 @@ def city_screen(network):
         def now(cls, tz):
             return CHECKED_AT.astimezone(tz)
 
-    with patch("app.datetime", Clock), patch("app.SUBWAY_FEED", SAMPLE_FEED), \
+    with patch("app.datetime", Clock), patch("app.SUBWAY_FEED", CORRIDOR_SAMPLE), \
             patch("app.city_schedule", return_value=network), patch("realtime.time", return_value=CHECKED_AT.timestamp()):
         yield AppTest.from_string("from app import main\nmain()").run()
 
@@ -67,7 +67,7 @@ class WebFormTest(unittest.TestCase):
         self.assertNotIn("Private test location", " ".join(app.markdown.values))
 
     def test_station_form_keeps_schedule_when_the_live_feed_is_unavailable(self):
-        network = load_subway_network(SAMPLE_FEED, SAMPLE_DATE)
+        network = load_subway_network(CORRIDOR_SAMPLE, SAMPLE_DATE)
         with city_screen(network) as app, patch("realtime.fetch_feed", return_value=Snapshot("unavailable")) as fetch:
             app.radio[0].set_value("Station trip").run()
             app.selectbox[0].select("632")

@@ -49,3 +49,29 @@ class LiveTimetableTest(unittest.TestCase):
         self.assertIsNone(timetable.arrive_by(meet_by=105, access_walks={"A": 1}, exit_walks={"B": 0},
                                               direct_walk_minutes=6))
         self.assertEqual(timetable.arrive_by(meet_by=105, access_walks={"A": 0}, exit_walks={"B": 0}).leave_at, 100)
+
+    def test_final_arrival_report_removes_a_train_that_finished_early(self):
+        network = SubwayNetwork({}, {}, {}, {}, {"6": "6"}, {"run": "6"}, {}, {}, Timetable(self.legs[:2]))
+        trip = {"meet_by": 112, "access_walks": {"B": 0}, "exit_walks": {"C": 0}}
+        scheduled = network.timetable.arrive_by(**trip)
+        self.assertEqual(scheduled.leave_at, 106)
+        for calls in ({"C": StopChange(arrival=103)}, {"C": StopChange(arrival_delay=-8)},
+                      {"B": StopChange(arrival=100, departure=101), "C": StopChange(arrival=103)}):
+            with self.subTest(calls=calls):
+                view = apply_updates(network, {"run": TripChange(stops=calls)}, not_before=104)
+                self.assertIsNone(view.network.timetable.arrive_by(**trip))
+                self.assertIn("reached its final stop", view.describe(scheduled)[0])
+
+        # A report that places a previous departure after the terminal arrival
+        # cannot establish that the train completed its run.
+        conflicting = TripChange(stops={"B": StopChange(departure=107), "C": StopChange(arrival=103)})
+        view = apply_updates(network, {"run": conflicting}, not_before=104)
+        self.assertEqual(view.network.timetable.arrive_by(**trip), scheduled)
+
+    def test_a_report_at_a_loop_origin_does_not_imply_the_train_finished(self):
+        timetable = Timetable([self.legs[0], Connection("run", "B", "A", 106, 111)])
+        network = SubwayNetwork({}, {}, {}, {}, {}, {}, {}, {}, timetable)
+        change = TripChange(stops={"A": StopChange(arrival=100)})
+        view = apply_updates(network, {"run": change}, not_before=104)
+        ride = view.network.timetable.arrive_by(meet_by=112, access_walks={"B": 0}, exit_walks={"A": 0})
+        self.assertEqual(ride.arrive_at, 111)
