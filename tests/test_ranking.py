@@ -63,13 +63,14 @@ class GroupRankingTest(unittest.TestCase):
         commitments = {"Longer": (30, 32, 34), "Shorter": (27, 29, 31)}
         self.assertEqual(rank_areas(commitments), ["Shorter", "Longer"])
 
-    def test_show_the_three_best_areas_when_four_qualify(self):
-        commitments = {
+    def test_show_the_best_three_across_the_whole_catalog(self):
+        commitments = {f"Area {i}": (18, 25, 36) for i in range(25)}
+        commitments.update({
             "Essex Market": (32, 31, 18),
             "Jackson Heights": (25, 30, 35),
             "Union Square": (30, 28, 34),
             "Fort Greene": (29, 30, 32),
-        }
+        })
         self.assertEqual(
             rank_areas(commitments),
             ["Fort Greene", "Union Square", "Jackson Heights"],

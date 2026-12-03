@@ -1,7 +1,9 @@
 """Public example landmarks and estimated walk times for the Manhattan 6 corridor."""
 
+from collections.abc import Iterable
 from dataclasses import replace
 
+from gtfs import corridor_stops
 from midtown_walks import (
     CLOCK, JO_START, LEX_DOWNTOWN, LEX_ELEVATOR, PASSAGE_MINUTES, midtown_streets,
 )
@@ -51,19 +53,25 @@ def group_riders(jo_paths: dict[str, StreetWalk]) -> tuple[Rider, ...]:
 RIDERS = group_riders(midtown_streets().walks_from(JO_START))
 
 
+def mapped_rider(name: str, walks: dict[str, StreetWalk], doors: Iterable[str]) -> Rider:
+    access = {door: walks[door].minutes for door in doors if door in walks}
+    direct = {area.name: walks[area.meeting_point].minutes for area in AREAS if area.meeting_point in walks}
+    return Rider(name, access, direct)
+
+
+def mapped_areas(paths: dict[str, dict[str, StreetWalk]]) -> tuple[MeetingArea, ...]:
+    """Replace each mapped exit's outdoor walk; keep the indoor passage to the clock."""
+    return tuple(replace(area, exit_walks={
+        door: paths[door][area.meeting_point].minutes if door in paths else minutes
+        for door, minutes in area.exit_walks.items()
+    }) for area in AREAS)
+
+
 def mapped_group(
     paths: dict[str, dict[str, StreetWalk]],
 ) -> tuple[tuple[Rider, ...], tuple[MeetingArea, ...]]:
-    """Use each public origin's routes to its doors and to both meeting points."""
-    riders = []
-    for rider in RIDERS:
-        walks = paths[RIDER_STARTS[rider.name]]
-        access = {door: walks[door].minutes for door in rider.access_walks}
-        direct = {area.name: walks[area.meeting_point].minutes for area in AREAS}
-        riders.append(Rider(rider.name, access, direct))
-
-    park_exits = {door: paths[door][PARK.meeting_point].minutes for door in PARK.exit_walks}
-    return tuple(riders), (TERMINAL, replace(PARK, exit_walks=park_exits))
+    riders = tuple(mapped_rider(r.name, paths[RIDER_STARTS[r.name]], r.access_walks) for r in RIDERS)
+    return riders, mapped_areas(paths)
 
 
 # Each link is directional. Station time is separate from the walk to the door.
@@ -79,13 +87,14 @@ DOOR_LINKS = (
     DoorLink(TERMINAL_EXIT, "631S", exit_minutes=4),
 )
 
-PLATFORM_NAMES = {
-    "636N": "Astor Pl uptown (636N)",
-    "634N": "23 St uptown (634N)",
-    "634S": "23 St downtown (634S)",
-    "632N": "33 St uptown (632N)",
-    "632S": "33 St downtown (632S)",
-    "631N": "Grand Central–42 St uptown (631N)",
-    "631S": "Grand Central–42 St downtown (631S)",
-    "630S": "51 St downtown (630S)",
-}
+def _platform_names() -> dict[str, str]:
+    names = {}
+    for stop in corridor_stops():
+        if stop["parent_station"]:
+            platform = stop["stop_id"]
+            direction = "uptown" if platform.endswith("N") else "downtown"
+            names[platform] = f"{stop['stop_name']} {direction} ({platform})"
+    return names
+
+
+PLATFORM_NAMES = _platform_names()

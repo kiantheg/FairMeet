@@ -5,6 +5,7 @@ FairMeet helps three friends choose an NYC subway meetup area where there is a r
 ## Working with the project owner
 
 - Use Python for routing and group ranking. The project owner makes the product decisions and should be able to trace why a route or area wins.
+- Prefer the smallest readable implementation that meets the requirement. Reuse existing logic and remove superseded code after checking its callers and tests.
 - For each new routing rule, work through a tiny timetable together and predict the result. Write a failing test, then give the owner the first pass at the function. Review their attempt together and offer a hint or write a small piece when requested.
 - Settle behavior with plain-language examples before choosing frameworks or importing citywide schedules.
 
@@ -12,7 +13,7 @@ FairMeet helps three friends choose an NYC subway meetup area where there is a r
 
 - Collect three starting locations and one NYC “meet by” time on a single screen. Accept addresses, stations, or landmarks. Compare the whole journey to the same public meeting point, including walks to feasible entrances, waiting, rides, transfers, and the final walk. Consider walking the entire way.
 - Show travel time and early arrival separately. For fairness, count each person's full commitment from leaving until the meetup. For a 6:30 dinner, leaving at 5:50 and arriving at 6:15 means 25 minutes traveling, 15 minutes early, and a 40-minute commitment.
-- Rank curated food or coffee areas. For each area, find the longest individual commitment. The lowest of those times is the benchmark. Consider areas whose longest commitment falls within five minutes of it, then favor the smaller gap between friends. The five-minute window and 15-minute target gap are tunable defaults.
+- Grow a catalog of distinct food or coffee areas across NYC without a fixed size limit. Rank all eligible areas for the group. For each area, find the longest individual commitment. The lowest of those times is the benchmark. Consider areas whose longest commitment falls within five minutes of it, then favor the smaller gap between friends. The five-minute window and 15-minute target gap are tunable defaults.
 - Show up to three distinct areas. Include a specific public meeting point, individual times, concrete places to eat or get coffee, and the tradeoff. In the example, Union Square comes first for balance. Essex gives Jo a 16-minute saving and offers different dinner choices. If every worthwhile area misses the target, show the best available one and identify the longest commitment and its gap from the shortest.
 - Share the meeting point and useful trip details. Keep exact origins out of shared results and persistent storage.
 

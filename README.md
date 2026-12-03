@@ -2,6 +2,20 @@
 
 FairMeet uses scheduled subway and walking times to help friends choose a meetup area. Run the examples with Python 3.10 or newer.
 
+## Plan from three starting locations
+
+```sh
+python3 mta_group_demo.py --origins
+```
+
+Enter an NYC street address, station, or landmark for each friend, then a New York meetup time such as `18:30`. Try `The Public Theater`, `350 Fifth Avenue, Manhattan`, and `51 St Station`. Change the second entry and run again to see how it affects both meeting areas. Use `--rider 2` for that friend’s own entrance, platform, and exit details. The shared result labels the riders Friend 1, Friend 2, and Friend 3.
+
+The bundled timetable covers **December 2, 2026** between Bleecker St and 68 St–Hunter College on the Manhattan 6/6X. For another service date, supply a subway GTFS archive with `--feed` and `--date`. FairMeet considers the two nearest modeled entrances in each direction within 1.5 km of each start. It requests sidewalk routes to those doors and compares the resulting subway trips with walking directly to each meeting point. Times inside stations and Grand Central are estimates.
+
+Madison Square Park and Grand Central are the two meeting areas available today. The planner ranks the full catalog and shows up to three areas for any one meetup.
+
+FairMeet resolves known corridor stations and landmarks locally. Other entries go to NYC Planning’s GeoSearch, and Valhalla receives coordinates to estimate walking routes. Private queries and per-person walking responses stay in memory within FairMeet. To use your own Valhalla instance, set `FAIRMEET_VALHALLA_URL` to its `/route` endpoint. [NYC GeoSearch](https://geosearch.planninglabs.nyc/docs/) · [Valhalla routing service](https://valhalla.github.io/valhalla/start/introduction/)
+
 ## Compare the three friends using mapped walks
 
 ```sh

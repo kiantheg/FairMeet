@@ -4,6 +4,7 @@ import csv
 from collections.abc import Iterable, Iterator
 from datetime import date
 from fractions import Fraction
+from functools import cache
 from io import TextIOWrapper
 from itertools import pairwise
 from pathlib import Path
@@ -12,9 +13,19 @@ from zipfile import ZipFile
 from routing import Connection
 
 
+CORRIDOR_SAMPLE = Path(__file__).parent / "samples" / "mta-6-manhattan-2026-12-02.zip"
+
+
 def _rows(feed: ZipFile, name: str) -> Iterator[dict[str, str]]:
     with feed.open(name) as raw, TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text:
         yield from csv.DictReader(text)
+
+
+@cache
+def corridor_stops() -> tuple[dict[str, str], ...]:
+    """The station and platform rows in the bundled Manhattan 6 corridor."""
+    with ZipFile(CORRIDOR_SAMPLE) as feed:
+        return tuple(_rows(feed, "stops.txt"))
 
 
 def _active_services(feed: ZipFile, service_date: date) -> set[str]:

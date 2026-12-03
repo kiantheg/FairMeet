@@ -2,6 +2,7 @@
 
 import json
 import math
+from collections.abc import Iterable
 from fractions import Fraction
 from pathlib import Path
 
@@ -26,7 +27,9 @@ GROUP_ENDPOINTS = {
 }
 
 
-def parse_walk(response: dict, origin: str, endpoint: str, *, expected_id: str) -> StreetWalk:
+def parse_walk(
+    response: dict, origin: str, endpoint: str, *, expected_id: str, allow_zero: bool = False,
+) -> StreetWalk:
     """Validate the returned trip and round its street time up to a whole second."""
     try:
         trip = response["trip"]
@@ -35,9 +38,11 @@ def parse_walk(response: dict, origin: str, endpoint: str, *, expected_id: str) 
         maneuvers = leg["maneuvers"]
         if response["id"] != expected_id or trip["status"] != 0:
             raise ValueError
-        if type(seconds) not in (float, int) or not math.isfinite(seconds) or seconds <= 0:
+        if type(seconds) not in (float, int) or not math.isfinite(seconds) or seconds < 0:
             raise ValueError
-        if not maneuvers or any(m["travel_mode"] != "pedestrian" for m in maneuvers):
+        if seconds == 0 and not allow_zero:
+            raise ValueError
+        if (not maneuvers and seconds != 0) or any(m["travel_mode"] != "pedestrian" for m in maneuvers):
             raise ValueError
         # The final maneuver is an arrival announcement. Use the named endpoint there.
         directions = tuple(m["instruction"] for m in maneuvers[:-1])
@@ -49,14 +54,14 @@ def parse_walk(response: dict, origin: str, endpoint: str, *, expected_id: str) 
     return StreetWalk(Fraction(math.ceil(seconds), 60), (origin, *directions, endpoint))
 
 
-def _walk_to_clock(outside: StreetWalk) -> StreetWalk:
+def walk_to_clock(outside: StreetWalk) -> StreetWalk:
     return StreetWalk(outside.minutes + PASSAGE_MINUTES, (*outside.nodes, CLOCK))
 
 
 def jo_walks_from_responses(routes: dict) -> dict[str, StreetWalk]:
     walks = {end: parse_walk(routes.get(end), JO_START, end, expected_id=end)
              for end in (LEX_DOWNTOWN, LEX_ELEVATOR, TERMINAL_ENTRANCE)}
-    walks[CLOCK] = _walk_to_clock(walks[TERMINAL_ENTRANCE])
+    walks[CLOCK] = walk_to_clock(walks[TERMINAL_ENTRANCE])
     return walks
 
 
@@ -72,18 +77,22 @@ def load_jo_walks(path: Path = SAMPLE) -> dict[str, StreetWalk]:
     return jo_walks_from_responses(_read_routes(path))
 
 
-def load_group_walks(path: Path = GROUP_SAMPLE, jo_path: Path = SAMPLE) -> dict[str, dict[str, StreetWalk]]:
+def load_group_walks(
+    path: Path = GROUP_SAMPLE, jo_path: Path = SAMPLE, *, origins: Iterable[str] = GROUP_ENDPOINTS,
+) -> dict[str, dict[str, StreetWalk]]:
     """Index each mapped walk by its starting landmark or exit, then its destination."""
     routes = _read_routes(path)
-    walks_by_origin = {JO_START: load_jo_walks(jo_path)}
-    for origin, endpoints in GROUP_ENDPOINTS.items():
+    walks_by_origin = {}
+    for origin in origins:
+        endpoints = GROUP_ENDPOINTS[origin]
         responses = routes.get(origin)
         if not isinstance(responses, dict):
             raise ValueError(f"Missing Valhalla routes from {origin}.")
-        paths = walks_by_origin.setdefault(origin, {})
+        paths = load_jo_walks(jo_path) if origin == JO_START else {}
         for endpoint in endpoints:
             paths[endpoint] = parse_walk(responses.get(endpoint), origin, endpoint,
                                          expected_id=f"{origin} -> {endpoint}")
         if TERMINAL_ENTRANCE in endpoints:
-            paths[CLOCK] = _walk_to_clock(paths[TERMINAL_ENTRANCE])
+            paths[CLOCK] = walk_to_clock(paths[TERMINAL_ENTRANCE])
+        walks_by_origin[origin] = paths
     return walks_by_origin
