@@ -4,6 +4,10 @@ from ranking import rank_areas
 
 
 class GroupRankingTest(unittest.TestCase):
+    def test_one_friend_sees_three_nearest_reachable_choices(self):
+        times = {"Cafe": (4,), "Market": (12,), "Plaza": (17,), "Park": (15,)}
+        self.assertEqual(rank_areas(times), ["Cafe", "Market", "Park"])
+
     def setUp(self):
         # Invented commitment times in minutes, in order: Maya, Luis, Jo.
         self.commitments = {

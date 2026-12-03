@@ -1,4 +1,4 @@
-"""Match fresh MTA predictions and service changes to runs on one subway service day."""
+"""Match live MTA predictions by route, run and service date on a shared clock."""
 
 import re
 from collections.abc import Mapping
@@ -152,7 +152,13 @@ def _trip_change(update: "TripUpdate", day: date) -> TripChange | None:
     return None
 
 
+def dated_trip(trip_id: str, day: date, anchor: date) -> str:
+    """Keep adjacent service days' copies of a run distinct on a common timetable."""
+    return trip_id if day == anchor else f"{day:%Y%m%d}|{trip_id}"
+
+
 def collect_updates(trip_routes: Mapping[str, str], service_date: date, *,
+                    trip_dates: Mapping[str, date] | None = None,
                     snapshots: Mapping[str, Snapshot] | None = None) -> LiveUpdates:
     """Collect one consistent set of matched changes for all riders and alternatives."""
     if snapshots is None:
@@ -164,13 +170,14 @@ def collect_updates(trip_routes: Mapping[str, str], service_date: date, *,
     # MTA often omits the static schedule prefix. The remaining start time and full
     # run shape must identify exactly one active trip on this line and service day.
     aliases = {}
+    trip_dates = trip_dates or {}
     for trip_id, route in trip_routes.items():
-        suffix = re.search(r"(?:^|_)([0-9]{6}_[^_]+)$", trip_id)
+        suffix = re.search(r"(?:^|[|_])([0-9]{6}_[^_]+)$", trip_id)
         if suffix:
-            key = route, suffix[1]
+            key = trip_dates.get(trip_id, service_date), route, suffix[1]
             aliases[key] = None if key in aliases else trip_id
 
-    day = service_date.strftime("%Y%m%d")
+    days = {d.strftime("%Y%m%d"): d for d in {service_date, *trip_dates.values()}}
     matched = {}
     seen = set()
     for url, snapshot in snapshots.items():
@@ -178,11 +185,12 @@ def collect_updates(trip_routes: Mapping[str, str], service_date: date, *,
             continue
         for update in snapshot.trips:
             trip = update.trip
-            if trip.start_date != day or feed_url(trip.route_id) != url:
+            day = days.get(trip.start_date)
+            if day is None or feed_url(trip.route_id) != url:
                 continue
-            run = trip.trip_id
-            if trip_routes.get(run) != trip.route_id:
-                run = aliases.get((trip.route_id, run))
+            run = dated_trip(trip.trip_id, day, service_date)
+            if trip_routes.get(run) != trip.route_id or trip_dates.get(run, service_date) != day:
+                run = aliases.get((day, trip.route_id, trip.trip_id))
             if run is None:
                 continue
             if run in seen:

@@ -1,2 +1,2 @@
-streamlit>=1.40,<2
+streamlit>=1.65,<2
 gtfs-realtime-bindings>=3,<4

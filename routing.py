@@ -144,34 +144,57 @@ class Timetable:
         A platform key supplies the full endpoint walk directly. Inter-platform
         transfer times cover the whole walk; the same-platform buffer is waiting.
         """
-        start = 0
-        if self.not_before is not None:
-            if meet_by < self.not_before:
-                return None
-            start = bisect_left(self._events, (self.not_before,))
-        if self._search_window:
-            cutoff = meet_by - self._search_window
-            start_index = bisect_left(self._events, (cutoff,))
-            if start_index > start:
-                result = self._scan(meet_by, access_walks, exit_walks, direct_walk_minutes, start_index)
-                # A ride boarded before the cutoff cannot depart home later.
-                if result is not None and result.leave_at >= cutoff:
-                    return result
-        return self._scan(meet_by, access_walks, exit_walks, direct_walk_minutes, start)
+        direct = {} if direct_walk_minutes is None else {"destination": direct_walk_minutes}
+        return self.journeys_to(meet_by, access_walks, {"destination": exit_walks}, direct).get("destination")
 
-    def _scan(
-        self, meet_by: Minutes, access_walks: Mapping[str, Minutes], exit_walks: Mapping[str, Minutes],
-        direct_walk_minutes: Minutes | None, start_index: int,
-    ) -> Journey | None:
-        access_times, entrances = self._station_access.entrances(access_walks)
-        exit_times, exits = self._station_access.exits(exit_walks)
-        best_score = None
-        best_ride = None
-        if direct_walk_minutes is not None:
-            if direct_walk_minutes < 0:
-                raise ValueError("Walking times must be nonnegative.")
-            best_score = (meet_by - direct_walk_minutes, -meet_by, -direct_walk_minutes)
+    def journeys_to(
+        self, meet_by: Minutes, access_walks: Mapping[str, Minutes],
+        destinations: Mapping[str, Mapping[str, Minutes]], direct_walks: Mapping[str, Minutes],
+    ) -> dict[str, Journey]:
+        """One forward scan from this origin can serve every meeting place."""
+        if self.not_before is not None and meet_by < self.not_before:
+            return {}
+        access, entrances = self._station_access.entrances(access_walks)
+        by_platform = defaultdict(list)
+        best = {}
+        for name, walks in destinations.items():
+            times, doors = self._station_access.exits(walks)
+            for platform, minutes in times.items():
+                by_platform[platform].append((name, minutes, doors.get(platform)))
+            direct = direct_walks.get(name)
+            if direct is not None:
+                if direct < 0:
+                    raise ValueError("Walking times must be nonnegative.")
+                best[name] = ((meet_by - direct, -meet_by, -direct), None, None)
 
+        if access and by_platform:
+            start = 0 if self.not_before is None else bisect_left(self._events, (self.not_before,))
+            cutoff = meet_by - self._search_window if self._search_window else None
+            near = max(start, bisect_left(self._events, (cutoff,))) if cutoff is not None else start
+            self._scan(meet_by, access, by_platform, best, near)
+            # An earlier scan can only improve a place whose best departure
+            # predates the cutoff, or which the recent trains never reached.
+            if near > start:
+                pending = {name for name in destinations if name not in best or best[name][0][0] < cutoff}
+                remaining = {platform: [option for option in options if option[0] in pending]
+                             for platform, options in by_platform.items()}
+                if any(remaining.values()):
+                    self._scan(meet_by, access, remaining, best, start)
+
+        journeys = {}
+        for name, ((leave_at, negative_arrival, _), ride, exit_walk) in best.items():
+            if self.not_before is not None and leave_at < self.not_before:
+                continue
+            legs = []
+            while ride is not None:
+                legs.append(ride.connection)
+                ride = ride.boarding.previous
+            legs.reverse()
+            entrance = entrances.get(legs[0].from_stop) if legs else None
+            journeys[name] = Journey(leave_at, -negative_arrival, tuple(legs), entrance, exit_walk)
+        return journeys
+
+    def _scan(self, meet_by, access_times, by_platform, best, start_index):
         reached: dict[Connection, _Ride] = {}
         ready_at_stop: dict[str, _Boarding] = {}
         onboard: dict[str, _Ride | None] = {}
@@ -213,22 +236,10 @@ class Timetable:
             ride = _Ride(connection, boarding)
             reached[connection] = onboard[connection.trip_id] = ride
 
-            final_walk = exit_times.get(connection.to_stop)
-            if connection.can_alight and final_walk is not None:
-                arrival = connection.arrives + final_walk
-                score = (boarding.leave_at, -arrival, -(boarding.walked + final_walk))
-                if arrival <= meet_by and (best_score is None or score > best_score):
-                    best_score, best_ride = score, ride
-
-        # If even the latest departure is too early, every other candidate is too early.
-        if best_score is None or (self.not_before is not None and best_score[0] < self.not_before):
-            return None
-        legs = []
-        while best_ride is not None:
-            legs.append(best_ride.connection)
-            best_ride = best_ride.boarding.previous
-        legs.reverse()
-        leave_at, negative_arrival, _ = best_score
-        entrance = entrances.get(legs[0].from_stop) if legs else None
-        exit_walk = exits.get(legs[-1].to_stop) if legs else None
-        return Journey(leave_at, -negative_arrival, tuple(legs), entrance, exit_walk)
+            if connection.can_alight:
+                for name, final_walk, door in by_platform.get(connection.to_stop, ()):
+                    arrival = connection.arrives + final_walk
+                    if arrival <= meet_by:
+                        score = (boarding.leave_at, -arrival, -(boarding.walked + final_walk))
+                        if name not in best or score > best[name][0]:
+                            best[name] = score, ride, door

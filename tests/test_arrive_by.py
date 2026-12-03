@@ -72,3 +72,12 @@ class ArriveByTest(unittest.TestCase):
                                     direct_walk_minutes=0),
             Journey(30, 30, ()),
         )
+
+    def test_shared_platform_has_a_different_latest_train_for_each_meeting_place(self):
+        early = Connection("Early", "Home", "Market", 50, 60)
+        late = Connection("Late", "Home", "Market", 90, 98)
+        schedule = Timetable([early, late], search_window_minutes=15)
+        choices = schedule.journeys_to(100, {"Home": 1}, {"Gate": {"Market": 2}, "Cafe": {"Market": 5}},
+                                       {"Cafe": 55})
+        self.assertEqual(choices["Gate"], Journey(89, 100, (late,)))
+        self.assertEqual(choices["Cafe"], Journey(49, 65, (early,)))

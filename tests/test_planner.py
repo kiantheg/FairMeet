@@ -8,6 +8,15 @@ from station_access import DoorLink
 class MeetupTimingTest(unittest.TestCase):
     meet_by = 18 * 60 + 30
 
+    def test_farther_balanced_choices_remain_visible_below_the_shortlist(self):
+        times = {"Square": (10, 10), "Market": (20, 17), "Park": (25, 19), "Cafe": (31, 6)}
+        riders = [Rider(f"Friend {i + 1}", {}, {name: pair[i] for name, pair in times.items()})
+                  for i in range(2)]
+        areas = [MeetingArea(name, name, {}) for name in times]
+        results = plan_meetup(Timetable([]), riders, areas, meet_by=100)
+        self.assertEqual([(r.area.name, r.extra_over_benchmark) for r in results],
+                         [("Square", 0), ("Market", 10), ("Park", 15)])
+
     def setUp(self):
         self.riders = [
             Rider("Maya", {"M": 2}, {"Market": 32}),
@@ -42,7 +51,7 @@ class MeetupTimingTest(unittest.TestCase):
     def test_three_minutes_later_at_the_platform_changes_the_recommendation(self):
         # Usual train now reaches P at 6:29; the two-minute final walk misses dinner.
         result = self.plan(minutes_late=3)
-        self.assertEqual([option.area.name for option in result], ["Market"])
+        self.assertEqual([(r.area.name, r.extra_over_benchmark) for r in result], [("Market", 0), ("Park", 10)])
 
     def test_early_wait_counts_even_if_every_park_journey_takes_25_minutes(self):
         # Maya leaves at 5:50 and reaches the gate at 6:15. Dinner is at 6:30.
@@ -54,7 +63,7 @@ class MeetupTimingTest(unittest.TestCase):
         ]
         result = plan_meetup(timetable, riders, self.areas, meet_by=self.meet_by)
         # Park's longest commitment is 40. Market sets the cutoff at 32 + 5.
-        self.assertEqual([option.area.name for option in result], ["Market"])
+        self.assertEqual([(r.area.name, r.extra_over_benchmark) for r in result], [("Market", 0), ("Park", 8)])
 
     def test_a_door_to_the_correct_platform_can_change_the_recommendation(self):
         six = 18 * 60
@@ -72,7 +81,7 @@ class MeetupTimingTest(unittest.TestCase):
         # leave at 5:51, a 39-minute commitment outside the 37-minute cutoff.
         options = plan_meetup(Timetable(trains, door_links=doors), self.riders,
                               self.areas, meet_by=self.meet_by)
-        self.assertEqual([r.area.name for r in options], ["Market"])
+        self.assertEqual([(r.area.name, r.extra_over_benchmark) for r in options], [("Market", 0), ("Park", 7)])
 
         # Add a real passage in this fixture. The same train is now reachable
         # via East at 6:04, for 26 minutes of commitment.
