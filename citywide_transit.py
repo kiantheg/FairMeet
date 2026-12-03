@@ -42,8 +42,6 @@ class SubwayNetwork:
         """Start and finish at platform level. No street or station-entry time is assumed."""
         if origin_id not in self.stations or destination_id not in self.stations:
             raise ValueError("Choose two stations served on this date.")
-        if origin_id == destination_id:
-            return Journey(meet_by, meet_by, ())
         access = self.station_walks(origin_id)
         exits = self.station_walks(destination_id, arriving=True)
         direct = min((access[p] + exits[p] for p in access.keys() & exits.keys()), default=None)

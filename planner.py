@@ -69,16 +69,15 @@ class AreaResult:
         return self.gap_minutes <= self.target_gap_minutes
 
 
-def plan_meetup(
+def reachable_areas(
     timetable: Timetable,
     riders: Sequence[Rider],
     areas: Sequence[MeetingArea],
     *,
     meet_by: Minutes,
-    window_minutes: int = 5,
     target_gap_minutes: int = 15,
-) -> list[AreaResult]:
-    """Route each rider to each curated area, then rank the areas everyone can reach."""
+) -> dict[str, AreaResult]:
+    """Keep the timing for every area the entire group can reach by the deadline."""
     if not riders:
         raise ValueError("A meetup needs at least one rider.")
     if len({area.name for area in areas}) != len(areas):
@@ -100,9 +99,23 @@ def plan_meetup(
         if len(trips) == len(riders):
             reachable[area.name] = AreaResult(area, tuple(trips), target_gap_minutes)
 
+    return reachable
+
+
+def rank_results(reachable: dict[str, AreaResult], *, window_minutes: int = 5) -> list[AreaResult]:
+    if not reachable:
+        return []
     ranked = rank_areas(
         {name: result.commitments for name, result in reachable.items()},
         window_minutes=window_minutes,
-        target_gap_minutes=target_gap_minutes,
+        target_gap_minutes=next(iter(reachable.values())).target_gap_minutes,
     )
     return [reachable[name] for name in ranked]
+
+
+def plan_meetup(
+    timetable: Timetable, riders: Sequence[Rider], areas: Sequence[MeetingArea], *,
+    meet_by: Minutes, window_minutes: int = 5, target_gap_minutes: int = 15,
+) -> list[AreaResult]:
+    reachable = reachable_areas(timetable, riders, areas, meet_by=meet_by, target_gap_minutes=target_gap_minutes)
+    return rank_results(reachable, window_minutes=window_minutes)

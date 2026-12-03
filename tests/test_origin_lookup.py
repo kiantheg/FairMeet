@@ -31,7 +31,7 @@ class OriginLookupTest(unittest.TestCase):
     def test_match_address_and_qualifiers_before_accepting_coordinates(self, fetch):
         bk = feature("350 FIFTH AVENUE", "Brooklyn", -73.98, 40.67, "11215")
         ny = feature("350 FIFTH AVENUE", "Manhattan")
-        fetch.return_value = response(bk, ny)
+        fetch.return_value = response(feature(None, "Manhattan"), bk, ny)
         self.assertEqual(resolve_origin("350 5th Ave, Manhattan, NY 10118"), (40.748441, -73.985656))
         fetch.return_value = response(bk, ny)
         with self.assertRaisesRegex(ValueError, "borough|ZIP"):

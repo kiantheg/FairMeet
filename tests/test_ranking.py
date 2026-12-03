@@ -15,23 +15,6 @@ class GroupRankingTest(unittest.TestCase):
     def test_union_square_first_with_essex_as_an_alternative(self):
         self.assertEqual(rank_areas(self.commitments), ["Union Square", "Essex Market"])
 
-    @unittest.skip("Future area-preference milestone; the current ranker uses timing only.")
-    def test_separate_food_orders_at_one_table_changes_the_order(self):
-        # Example area descriptions for this test.
-        features_by_area = {
-            "Union Square": {"sit-down pizza"},
-            "Essex Market": {"multiple vendors with shared seating"},
-            "Third area": {"multiple vendors with shared seating"},
-        }
-        self.assertEqual(
-            rank_areas(
-                self.commitments,
-                features_by_area=features_by_area,
-                preferred_feature="multiple vendors with shared seating",
-            ),
-            ["Essex Market", "Union Square"],
-        )
-
     def test_essex_first_when_it_has_the_smaller_gap(self):
         self.commitments["Essex Market"] = (32, 31, 30)
         self.assertEqual(rank_areas(self.commitments), ["Essex Market", "Union Square"])

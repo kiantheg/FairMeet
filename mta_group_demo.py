@@ -1,38 +1,23 @@
 """Compare three friends' trips to Madison Square Park and Grand Central."""
 
 import argparse
-from collections.abc import Iterable
 from datetime import date
 from pathlib import Path
 from zipfile import BadZipFile
 
-from demo import print_directions
-from gtfs import CORRIDOR_SAMPLE as SAMPLE_FEED, load_route_connections
-from midtown_walks import JO_START, PASSAGE_MINUTES, TERMINAL_ENTRANCE, midtown_streets
+from directions import print_directions
+from gtfs import CORRIDOR_SAMPLE
 from mta_landmarks import (
-    AREAS, DOOR_LINKS, NEARBY, PLATFORM_NAMES, RIDERS, RIDER_STARTS, TERMINAL,
-    group_riders, mapped_group,
+    DOOR_LINKS, NEARBY, PASSAGE_MINUTES, PLATFORM_NAMES, RIDER_STARTS, SAMPLE_DATE, TERMINAL,
+    TERMINAL_ENTRANCE, load_group_timetable, mapped_group,
 )
 from origin_walks import TYPED_DOOR_LINKS
 from planner import AreaResult, MeetingArea, Rider, plan_meetup
 from routing import Timetable
 from service_time import Minutes, clock_time, duration, local_clock
-from station_access import DoorLink
 from street_walking import StreetWalk
 from typed_meetup import group_from_origins
 from valhalla_walks import load_group_walks
-
-
-SAMPLE_DATE = date(2026, 12, 2)
-
-
-def load_group_timetable(
-    feed: Path, service_date: date, *, door_links: Iterable[DoorLink] = DOOR_LINKS,
-) -> Timetable:
-    connections = load_route_connections(feed, service_date=service_date, route_ids=("6", "6X"))
-    if not connections:
-        raise ValueError(f"The feed has no scheduled 6 or 6X trips on {service_date}.")
-    return Timetable(connections, door_links=door_links)
 
 
 def print_area(result: AreaResult, first: AreaResult) -> None:
@@ -93,17 +78,15 @@ def main() -> None:
     parser.add_argument("--meet-by", type=local_clock, help="NYC clock time (demo default 18:30)")
     parser.add_argument("--rider", help="show personal directions for Maya, Luis or Jo, or 1–3 with --origins")
     walks = parser.add_mutually_exclusive_group()
-    walks.add_argument("--close-crossing", action="store_true",
-                       help="simulate closing the west-side crossing at Lexington Ave and E 48th St")
     walks.add_argument("--valhalla", action="store_true",
-                       help="use saved Valhalla routes for all three friends’ outdoor walks")
+                       help="use the default offline replay of saved Valhalla routes")
     walks.add_argument("--origins", action="store_true",
                        help="enter three NYC starting locations and request pedestrian routes online")
-    parser.add_argument("--feed", type=Path, default=SAMPLE_FEED, help="local MTA subway GTFS ZIP")
+    parser.add_argument("--feed", type=Path, default=CORRIDOR_SAMPLE, help="local MTA subway GTFS ZIP")
     parser.add_argument("--date", type=date.fromisoformat, default=SAMPLE_DATE, help="NYC service date")
     args = parser.parse_args()
 
-    choices = ("1", "2", "3") if args.origins else tuple(r.name for r in RIDERS)
+    choices = ("1", "2", "3") if args.origins else tuple(RIDER_STARTS)
     if args.rider is not None and args.rider not in choices:
         parser.error(f"Choose a rider from {', '.join(choices)}.")
     try:
@@ -117,13 +100,9 @@ def main() -> None:
             if args.meet_by is None:
                 args.meet_by = local_clock(input("Meet by (e.g. 18:30): ").strip())
             riders, areas, walks_by_start = group_from_origins(queries)
-        elif args.valhalla:
+        else:
             walks_by_start = load_group_walks()
             riders, areas = mapped_group(walks_by_start)
-        else:
-            jo_paths = midtown_streets(crossing_closed=args.close_crossing).walks_from(JO_START)
-            walks_by_start = {JO_START: jo_paths}
-            riders, areas = group_riders(jo_paths), AREAS
         if args.meet_by is None:
             args.meet_by = 18 * 60 + 30
         results = plan_meetup(timetable, riders, areas, meet_by=args.meet_by)
@@ -134,11 +113,8 @@ def main() -> None:
 
     print(f"{args.date} | New York | Meet by {clock_time(args.meet_by)}")
     print("Scheduled 6 and 6X trips and direct walks. Walking times are estimates. Doors are assumed open.")
-    if args.valhalla or args.origins:
-        print("Outdoor walking estimates from Valhalla. Map data © OpenStreetMap contributors "
-              "(https://www.openstreetmap.org/copyright).")
-    if args.close_crossing:
-        print("Simulated closure of the west-side crossing at Lexington Ave and E 48th St.")
+    print("Outdoor walking estimates from Valhalla. Map data © OpenStreetMap contributors "
+          "(https://www.openstreetmap.org/copyright).")
     print("Compare each area's longest commitment. Keep those within 5m of the best, then favor the smaller gap.")
     if len(results) == 2:
         first, second = results
@@ -149,14 +125,13 @@ def main() -> None:
         print_area(result, results[0])
         if selected:
             trip = next(trip for trip in result.trips if trip.name == selected.name)
-            paths = walks_by_start.get(RIDER_STARTS.get(selected.name, selected.name), {})
+            paths = walks_by_start[RIDER_STARTS.get(selected.name, selected.name)]
             entrance, exit_walk = trip.journey.entrance, trip.journey.exit
             endpoint = entrance.door if entrance else result.area.meeting_point
             exit_paths = walks_by_start.get(exit_walk.door, {}) if exit_walk else {}
             print_directions(trip, result.area, PLATFORM_NAMES, paths.get(endpoint),
                              exit_paths.get(result.area.meeting_point))
-            if args.valhalla or args.origins:
-                print_options(timetable, selected, result.area, paths, args.meet_by)
+            print_options(timetable, selected, result.area, paths, args.meet_by)
     if not results:
         print("No area has an on-time route for everyone.")
 

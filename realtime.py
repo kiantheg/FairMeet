@@ -1,12 +1,22 @@
-"""Read public MTA predictions for individual stops on a scheduled subway run."""
+"""Match fresh MTA predictions and service changes to runs on one subway service day."""
 
 import re
 from collections.abc import Mapping
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, datetime
+from fractions import Fraction
+from functools import lru_cache
 from http.client import HTTPException
 from time import time
+from typing import TYPE_CHECKING
 from urllib.request import urlopen
+from zoneinfo import ZoneInfo
+
+from service_time import Minutes
+
+if TYPE_CHECKING:
+    from google.transit.gtfs_realtime_pb2 import TripUpdate
 
 
 # https://api.mta.info/ groups several lines into each GTFS-RT feed.
@@ -20,22 +30,22 @@ _FEEDS = {
     )
     for route in routes.split()
 }
+_NYC = ZoneInfo("America/New_York")
 
 
 def feed_url(route_id: str) -> str | None:
     return _FEEDS.get(route_id)
 
 
-def unique_live_ids(trip_routes: Mapping[str, str]) -> dict[str, str]:
-    """Map static runs active on one service date to unambiguous MTA realtime IDs."""
-    owners = {}
-    for trip_id, route in trip_routes.items():
-        # MTA often omits the schedule prefix and keeps the full start time and shape.
-        suffix = re.search(r"(?:^|_)([0-9]{6}_[^_]+)$", trip_id)
-        if suffix:
-            key = route, suffix[1]
-            owners[key] = None if key in owners else trip_id
-    return {trip: suffix for (_, suffix), trip in owners.items() if trip is not None}
+@lru_cache(maxsize=8)
+def service_day_start(day: date) -> int:
+    """Return the GTFS origin in Unix seconds, twelve elapsed hours before NYC noon."""
+    noon = datetime(day.year, day.month, day.day, 12, tzinfo=_NYC)
+    return int(noon.timestamp()) - 12 * 3600
+
+
+def service_minutes(timestamp: float, service_date: date) -> Minutes:
+    return Fraction(int(timestamp) - service_day_start(service_date), 60)
 
 
 def _fresh(timestamp: int | None) -> bool:
@@ -44,17 +54,28 @@ def _fresh(timestamp: int | None) -> bool:
 
 
 @dataclass(frozen=True)
-class StopUpdate:
-    status: str
-    time: int | None = None  # Predicted Unix seconds.
+class StopChange:
+    """Absolute service times take precedence over offsets from scheduled times."""
+    arrival: Minutes | None = None
+    departure: Minutes | None = None
+    arrival_delay: Minutes | None = None
+    departure_delay: Minutes | None = None
+    skipped: bool = False
+    no_data: bool = False
+
+
+@dataclass(frozen=True)
+class TripChange:
+    cancelled: bool = False
+    delay: Minutes | None = None
+    stops: dict[str, StopChange] = field(default_factory=dict)
 
 
 @dataclass
 class Snapshot:
     _state: str
     timestamp: int | None = None
-    # Store wire messages so public snapshots can be cached across UI reruns.
-    _updates: dict[tuple[str, str, str], bytes | None] = field(default_factory=dict, repr=False)
+    trips: tuple["TripUpdate", ...] = field(default=(), repr=False)
 
     @property
     def status(self) -> str:
@@ -62,44 +83,15 @@ class Snapshot:
             return "stale"
         return self._state
 
-    def stop_update(self, route_id: str, trip_id: str, service_date: date, platform_id: str,
-                    *, live_trip_id: str | None = None, departure: bool = False) -> StopUpdate:
-        state = self.status
-        if state != "fresh":
-            return StopUpdate(state)
 
-        day = service_date.strftime("%Y%m%d")
-        key = (route_id, trip_id, day)
-        if key not in self._updates and live_trip_id:
-            key = (route_id, live_trip_id, day)
-        raw = self._updates.get(key)
-        if raw is None:
-            return StopUpdate("unmatched")
-
-        from google.transit import gtfs_realtime_pb2 as pb
-
-        update = pb.TripUpdate.FromString(raw)
-        if update.HasField("timestamp") and not _fresh(update.timestamp):
-            return StopUpdate("stale")
-        relation = update.trip.schedule_relationship
-        if relation in (pb.TripDescriptor.CANCELED, pb.TripDescriptor.DELETED):
-            return StopUpdate("cancelled")
-        if relation != pb.TripDescriptor.SCHEDULED:
-            return StopUpdate("unmatched")
-        calls = [stop for stop in update.stop_time_update if stop.stop_id == platform_id]
-        if len(calls) != 1:
-            return StopUpdate("unmatched")
-        stop = calls[0]
-        if stop.schedule_relationship == stop.SKIPPED:
-            return StopUpdate("skipped")
-        event = stop.departure if departure else stop.arrival
-        if stop.schedule_relationship != stop.SCHEDULED or not event.HasField("time"):
-            return StopUpdate("unmatched")
-        return StopUpdate("predicted", event.time)
+@dataclass
+class LiveUpdates:
+    changes: dict[str, TripChange]
+    feeds: dict[str, Snapshot]
 
 
 def fetch_feed(route_id: str) -> Snapshot:
-    """Fetch a route family's public full dataset. Missing evidence leaves times scheduled."""
+    """Fetch one route family's full dataset. Transport failures keep the schedule usable."""
     url = feed_url(route_id)
     if url is None:
         return Snapshot("unsupported")
@@ -120,13 +112,84 @@ def fetch_feed(route_id: str) -> Snapshot:
         return Snapshot("unavailable")
     if not _fresh(header.timestamp):
         return Snapshot("stale", header.timestamp)
-    snapshot = Snapshot("fresh", header.timestamp)
-    for entity in message.entity:
-        if entity.is_deleted or not entity.HasField("trip_update"):
+    trips = tuple(entity.trip_update for entity in message.entity
+                  if not entity.is_deleted and entity.HasField("trip_update"))
+    return Snapshot("fresh", header.timestamp, trips)
+
+
+def _trip_change(update: "TripUpdate", day: date) -> TripChange | None:
+    if update.HasField("timestamp") and not _fresh(update.timestamp):
+        return None
+    trip = update.trip
+    if trip.schedule_relationship in (trip.CANCELED, trip.DELETED):
+        return TripChange(cancelled=True)
+    if trip.schedule_relationship != trip.SCHEDULED:
+        return None
+
+    def event_times(event) -> tuple[Minutes | None, Minutes | None]:
+        if event.HasField("time"):
+            return service_minutes(event.time, day), None
+        return None, Fraction(event.delay, 60) if event.HasField("delay") else None
+
+    stops = {}
+    for stop in update.stop_time_update:
+        # The subway loader identifies calls by directional stop ID. An unknown or
+        # repeated identity cannot locate a change in the timetable unambiguously.
+        if not stop.stop_id or stop.stop_id in stops:
+            return None
+        relation = stop.schedule_relationship
+        if relation == stop.SCHEDULED:
+            arrival, arr_delay = event_times(stop.arrival)
+            departure, dep_delay = event_times(stop.departure)
+            stops[stop.stop_id] = StopChange(arrival, departure, arr_delay, dep_delay)
+        elif relation == stop.NO_DATA or relation == stop.SKIPPED:
+            stops[stop.stop_id] = StopChange(no_data=relation == stop.NO_DATA, skipped=relation == stop.SKIPPED)
+        else:
+            return None
+    delay = Fraction(update.delay, 60) if update.HasField("delay") else None
+    if stops or delay is not None:
+        return TripChange(delay=delay, stops=stops)
+    return None
+
+
+def collect_updates(trip_routes: Mapping[str, str], service_date: date, *,
+                    snapshots: Mapping[str, Snapshot] | None = None) -> LiveUpdates:
+    """Collect one consistent set of matched changes for all riders and alternatives."""
+    if snapshots is None:
+        # Several lines share one feed. Parallel requests keep family timestamps close together.
+        representatives = {url: route for route in sorted(set(trip_routes.values())) if (url := feed_url(route))}
+        with ThreadPoolExecutor(max_workers=8) as pool:
+            snapshots = dict(zip(representatives, pool.map(fetch_feed, representatives.values())))
+
+    # MTA often omits the static schedule prefix. The remaining start time and full
+    # run shape must identify exactly one active trip on this line and service day.
+    aliases = {}
+    for trip_id, route in trip_routes.items():
+        suffix = re.search(r"(?:^|_)([0-9]{6}_[^_]+)$", trip_id)
+        if suffix:
+            key = route, suffix[1]
+            aliases[key] = None if key in aliases else trip_id
+
+    day = service_date.strftime("%Y%m%d")
+    matched = {}
+    seen = set()
+    for url, snapshot in snapshots.items():
+        if snapshot.status != "fresh":
             continue
-        update = entity.trip_update
-        trip = update.trip
-        key = (trip.route_id, trip.trip_id, trip.start_date)
-        # Multiple live messages claiming the same identity are ambiguous.
-        snapshot._updates[key] = None if key in snapshot._updates else update.SerializeToString()
-    return snapshot
+        for update in snapshot.trips:
+            trip = update.trip
+            if trip.start_date != day or feed_url(trip.route_id) != url:
+                continue
+            run = trip.trip_id
+            if trip_routes.get(run) != trip.route_id:
+                run = aliases.get((trip.route_id, run))
+            if run is None:
+                continue
+            if run in seen:
+                matched.pop(run, None)  # Conflicting live identities also fall back to schedule.
+                continue
+            seen.add(run)
+            change = _trip_change(update, service_date)
+            if change is not None:
+                matched[run] = change
+    return LiveUpdates(matched, dict(snapshots))

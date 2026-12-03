@@ -4,12 +4,12 @@ from collections.abc import Sequence
 
 from citywide_transit import SubwayNetwork
 from mta_landmarks import DOOR_LINKS, mapped_areas
-from planner import AreaResult, Rider, plan_meetup
+from planner import AreaResult, Rider, rank_results, reachable_areas
 from service_time import Minutes
 from valhalla_walks import load_exit_walks
 
 
-def plan_station_meetup(network: SubwayNetwork, station_ids: Sequence[str], meet_by: Minutes) -> list[AreaResult]:
+def station_meetup_options(network: SubwayNetwork, station_ids: Sequence[str], meet_by: Minutes) -> dict[str, AreaResult]:
     if isinstance(station_ids, str) or len(station_ids) != 3:
         raise ValueError("Choose one starting station for each of three friends.")
     areas = mapped_areas(load_exit_walks())
@@ -26,4 +26,8 @@ def plan_station_meetup(network: SubwayNetwork, station_ids: Sequence[str], meet
             if times:
                 direct[area.name] = min(times)
         riders.append(Rider(f"Friend {number}", access, direct))
-    return plan_meetup(network.timetable, riders, areas, meet_by=meet_by)
+    return reachable_areas(network.timetable, riders, areas, meet_by=meet_by)
+
+
+def plan_station_meetup(network: SubwayNetwork, station_ids: Sequence[str], meet_by: Minutes) -> list[AreaResult]:
+    return rank_results(station_meetup_options(network, station_ids, meet_by))
