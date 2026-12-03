@@ -2,7 +2,7 @@
 
 from collections import defaultdict
 from collections.abc import Iterable
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from datetime import date, datetime, time, timedelta
 from fractions import Fraction
 from itertools import groupby
@@ -26,6 +26,24 @@ class SubwayNetwork:
     trip_headsigns: dict[str, str]
     trip_dates: dict[str, date]
     timetable: Timetable
+    stop_points: dict[str, tuple[float, float]] = field(default_factory=dict)
+    trip_shapes: dict[str, str] = field(default_factory=dict)
+    shapes: dict[str, tuple[tuple[float, float], ...]] = field(default_factory=dict)
+
+
+def _shapes(feed: ZipFile, used: set[str]):
+    points = defaultdict(list)
+    if used and "shapes.txt" in feed.namelist():
+        for row in _rows(feed, "shapes.txt"):
+            if row["shape_id"] in used:
+                points[row["shape_id"]].append((int(row["shape_pt_sequence"]),
+                                                 float(row["shape_pt_lat"]), float(row["shape_pt_lon"])))
+    return {key: tuple((lat, lon) for _, lat, lon in sorted(rows)) for key, rows in points.items()}
+
+
+def _stop_points(stops):
+    return {row["stop_id"]: (float(row["stop_lat"]), float(row["stop_lon"]))
+            for row in stops if row.get("stop_lat") and row.get("stop_lon")}
 
 def _transfers(feed: ZipFile, platforms: dict[str, tuple[str, ...]], served: set[str]):
     """Expand directed MTA transfer rules from station groups to platforms."""
@@ -107,6 +125,7 @@ def load_subway_network(
         trips = {r["trip_id"]: r for r in _rows(feed, "trips.txt")
                  if r["route_id"] in routes and r["service_id"] in services}
         connections, trip_routes, trip_headsigns, trip_dates = [], {}, {}, {}
+        trip_shapes = {}
         for train, legs in groupby(scheduled_connections(feed, trips), key=lambda c: c.trip_id):
             run = list(legs)
             trip = trips[train]
@@ -124,9 +143,13 @@ def load_subway_network(
                 trip_routes[key] = trip["route_id"]
                 trip_headsigns[key] = trip.get("trip_headsign", "")
                 trip_dates[key] = day
+                if trip.get("shape_id"):
+                    trip_shapes[key] = trip["shape_id"]
         if service_date not in trip_dates.values():
             raise ValueError(f"The downloaded timetable has no scheduled subway service for {service_date}.")
         stops = {row["stop_id"]: row for row in _rows(feed, "stops.txt")}
+        stop_points = _stop_points(stops.values())
+        shapes = _shapes(feed, set(trip_shapes.values()))
         served = {leg.from_stop for leg in connections if leg.can_board}
         served.update(leg.to_stop for leg in connections if leg.can_alight)
         parent = {stop: stops[stop].get("parent_station") or stop for stop in served}
@@ -139,7 +162,11 @@ def load_subway_network(
 
     # The ferry keeps its own schedule when trains at either terminal are suspended.
     if "S31" in stops and "142" in stops:
-        from ferry import TERMINALS, sailings, terminal_transfers
+        from ferry import FEED, TERMINALS, sailings, terminal_transfers
+        with ZipFile(FEED) as ferry_feed:
+            ferry_shapes = {r["trip_id"]: r["shape_id"] for r in _rows(ferry_feed, "trips.txt")}
+            shapes.update(_shapes(ferry_feed, set(ferry_shapes.values())))
+            stop_points.update(_stop_points(_rows(ferry_feed, "stops.txt")))
         walks.update(terminal_transfers(platforms))
         routes["SIF"] = "Staten Island Ferry"
         for station, (name, _) in TERMINALS.items():
@@ -157,6 +184,7 @@ def load_subway_network(
                 trip_routes[key] = "SIF"
                 trip_headsigns[key] = stop_names[crossing.to_stop]
                 trip_dates[key] = day
+                trip_shapes[key] = ferry_shapes[crossing.trip_id]
 
     if door_links is None:
         from city_walks import station_door_links
@@ -164,4 +192,4 @@ def load_subway_network(
     timetable = Timetable(connections, door_links=_connected_doors(door_links, walks, parent),
                           platform_transfers=walks, same_platform_transfers=same, search_window_minutes=90)
     return SubwayNetwork(platforms, stop_names, routes,
-                         trip_routes, trip_headsigns, trip_dates, timetable)
+                         trip_routes, trip_headsigns, trip_dates, timetable, stop_points, trip_shapes, shapes)

@@ -1,0 +1,288 @@
+id,name,borough,meeting_point,latitude,longitude,dot_site_id
+area:bronx-allerton,Allerton,Bronx,Public bench near 800 Allerton Avenue,40.8654097,-73.8631446,SEAT.2024.0377
+area:bronx-baychester,Baychester,Bronx,Public bench near 2948 Eastchester Road,40.8684397,-73.8420876,SEAT.2023.0171
+area:bronx-bedford-park,Bedford Park,Bronx,Public bench near 261 Bedford Park Boulevard,40.8707207,-73.8860026,SEAT.2026.0344
+area:bronx-belmont,Belmont,Bronx,Public bench near 2465 Bathgate Avenue,40.8583371,-73.8884831,SEAT.2016.0141
+area:bronx-bronxdale,Bronxdale,Bronx,Public bench near 2401 White Plains Road,40.8615037,-73.8675476,SEAT.2026.0568
+area:bronx-castle-hill,Castle Hill,Bronx,Public bench near 575 Castle Hill Avenue,40.8185601,-73.8480666,SEAT.2017.0179
+area:bronx-city-island,City Island,Bronx,Public bench near 307 City Island Avenue,40.8470027,-73.7867706,SEAT.2026.0397
+area:bronx-claremont-village,Claremont Village,Bronx,Public bench near 1399 Washington Avenue,40.8357618,-73.9044784,SEAT.2014.0267
+area:bronx-clason-point,Clason Point,Bronx,Public bench near 210 Soundview Avenue,40.8096847,-73.8552656,SEAT.2026.0370
+area:bronx-co-op-city,Co-op City,Bronx,Public bench near 133 Dreiser Loop,40.8760557,-73.8293626,SEAT.2026.0304
+area:bronx-concourse,Concourse,Bronx,"WalkNYC map on west side of Grand Concourse, between McClellan Street and E 166 Street",40.8330160,-73.9193970,SX-036
+area:bronx-concourse-village,Concourse Village,Bronx,"WalkNYC map on south side of E 161 Street, between Sherman Avenue and Concourse Village East",40.8260053,-73.9199459,X6-012
+area:bronx-country-club,Country Club,Bronx,Public bench near 3092 Middletown Road,40.8449217,-73.8262136,SEAT.2026.0059
+area:bronx-crotona-park-east,Crotona Park East,Bronx,Public bench near 1018 Jennings Street,40.8310417,-73.8870336,SEAT.2014.0397
+area:bronx-east-tremont,East Tremont,Bronx,Public bench near 747 E Tremont Avenue,40.8446537,-73.8894116,SEAT.2023.0162
+area:bronx-eastchester,Eastchester,Bronx,Public bench near 3901 Dyre Avenue,40.8893077,-73.8317116,SEAT.2026.0144
+area:bronx-edenwald,Edenwald,Bronx,Public bench near 1255 E 233rd Street,40.8887033,-73.8406204,SEAT.2014.0150
+area:bronx-edgewater-park,Edgewater Park,Bronx,Public bench near 414 Pennyfield Avenue,40.8184117,-73.8098766,SEAT.2025.0503
+area:bronx-fieldston,Fieldston,Bronx,Public bench near 6201 Broadway,40.8959477,-73.8968736,SEAT.2025.0362
+area:bronx-fordham,Fordham,Bronx,Public bench near 2559 Grand Concourse,40.8639698,-73.8962947,SEAT.2023.0146
+area:bronx-fordham-heights,Fordham Heights,Bronx,Public bench near 2346 Grand Concourse,40.8586127,-73.8991156,SEAT.2023.0858
+area:bronx-high-bridge,High  Bridge,Bronx,Public bench near 190 W 168 Street,40.8386567,-73.9278126,SEAT.2026.0216
+area:bronx-hunts-point,Hunts Point,Bronx,Public bench near 410 Halleck Street,40.8098208,-73.8802061,SEAT.2017.0143
+area:bronx-kingsbridge,Kingsbridge,Bronx,Public bench near 5701 Broadway,40.8818577,-73.9028366,SEAT.2025.0366
+area:bronx-kingsbridge-heights,Kingsbridge Heights,Bronx,Public bench near 2735 Sedgwick Avenue,40.8703379,-73.9029432,SEAT.2014.0097
+area:bronx-laconia,Laconia,Bronx,Public bench near 3305 Boston Road,40.8735657,-73.8534986,SEAT.2026.0426
+area:bronx-longwood,Longwood,Bronx,"WalkNYC map on north side of E 163 Street, between Kelly Street and Intervale Avenue",40.8210950,-73.8964118,X6-045
+area:bronx-melrose,Melrose,Bronx,Public bench near 3080 3 Avenue,40.8211429,-73.9122525,SEAT.2013.0020
+area:bronx-morris-heights,Morris Heights,Bronx,Public bench near 1605 University Avenue,40.8476472,-73.9197623,SEAT.2014.0030
+area:bronx-morris-park,Morris Park,Bronx,Public bench near 1056 Morris Park Avenue,40.8488527,-73.8543206,SEAT.2026.0270
+area:bronx-morrisania,Morrisania,Bronx,Public bench near 968 Cauldwell Avenue,40.8249731,-73.9060977,SEAT.2014.0270
+area:bronx-mott-haven,Mott Haven,Bronx,Public bench near 502 E 138th Street,40.8075810,-73.9195090,SEAT.2017.0199
+area:bronx-mount-eden,Mount Eden,Bronx,"WalkNYC map on south side of E 170 Street, between Jerome Avenue and Townsend Avenue",40.8400715,-73.9175030,SX-006
+area:bronx-mount-hope,Mount Hope,Bronx,Public bench near 1839 Grand Concourse,40.8480407,-73.9076376,SEAT.2023.0890
+area:bronx-north-riverdale,North Riverdale,Bronx,Public bench near 6001 Riverdale Avenue,40.9085697,-73.9037636,SEAT.2025.0435
+area:bronx-norwood,Norwood,Bronx,Public bench near 3266 Bainbridge Avenue,40.8772477,-73.8796356,SEAT.2025.0455
+area:bronx-olinville,Olinville,Bronx,Public bench near 3368 White Plains Road,40.8750177,-73.8669846,SEAT.2026.0584
+area:bronx-parkchester,Parkchester,Bronx,Public bench near 1504 Olmstead Avenue,40.8375074,-73.8547972,SEAT.2014.0232
+area:bronx-pelham-bay,Pelham Bay,Bronx,Public bench near 3151 Westchester Avenue,40.8505935,-73.8302072,SEAT.2016.0027
+area:bronx-pelham-gardens,Pelham Gardens,Bronx,Public bench near 2452 Eastchester Road,40.8625282,-73.8432946,SEAT.2017.0225
+area:bronx-pelham-parkway,Pelham Parkway,Bronx,Public bench near 999 Pelham Parkway North,40.8575957,-73.8571376,SEAT.2021.0003
+area:bronx-port-morris,Port Morris,Bronx,Public bench near 780 E 138 Street,40.8040267,-73.9111596,SEAT.2026.0509
+area:bronx-riverdale,Riverdale,Bronx,Public bench near 640 W 237 Street,40.8878087,-73.9119496,SEAT.2025.0445
+area:bronx-schuylerville,Schuylerville,Bronx,Public bench near 3552 East Tremont Avenue,40.8297738,-73.8255332,SEAT.2013.0170
+area:bronx-soundview,Soundview,Bronx,Public bench near 1741 Lafayette Avenue,40.8211357,-73.8666596,SEAT.2024.0419
+area:bronx-spuyten-duyvil,Spuyten Duyvil,Bronx,Public bench near 3128 Henry Hudson Parkway E,40.8843277,-73.9146686,SEAT.2025.0466
+area:bronx-throgs-neck,Throgs Neck,Bronx,Public bench near 3009 Harding Avenue,40.8166597,-73.8120446,SEAT.2026.0595
+area:bronx-tremont,Tremont,Bronx,Public bench near 1866 Washington Avenue,40.8461541,-73.8984562,SEAT.2014.0169
+area:bronx-unionport,Unionport,Bronx,Public bench near 2200 Haviland Avenue,40.8302856,-73.8503055,SEAT.2023.0262
+area:bronx-university-heights,University Heights,Bronx,Public bench near 70 W Burnside Avenue,40.8545047,-73.9104544,SEAT.2013.0364
+area:bronx-van-cortlandt-village,Van Cortlandt Village,Bronx,Public bench near 3890 Sedgwick Avenue,40.8826237,-73.8930676,SEAT.2026.0735
+area:bronx-van-nest,Van Nest,Bronx,Public bench near 685 Morris Park Avenue,40.8452227,-73.8665376,SEAT.2026.0256
+area:bronx-wakefield,Wakefield,Bronx,Public bench near 1701 Nereid Avenue,40.8979367,-73.8523366,SEAT.2026.0157
+area:bronx-west-farms,West Farms,Bronx,Public bench near 1065 East Tremont Avenue,40.8402248,-73.8792283,SEAT.2014.0401
+area:bronx-westchester-square,Westchester Square,Bronx,Public bench near 73 Westchester Square,40.8409137,-73.8422536,SEAT.2026.0601
+area:bronx-williamsbridge,Williamsbridge,Bronx,Public bench near 3868 Barnes Avenue,40.8846237,-73.8586236,SEAT.2025.0469
+area:bronx-woodlawn,Woodlawn,Bronx,Public bench near 4310 Katonah Avenue,40.8991647,-73.8674006,SEAT.2026.0478
+area:brooklyn-bath-beach,Bath Beach,Brooklyn,Public bench near 1865 Bath Avenue,40.6028412,-74.0040054,SEAT.2016.0169
+area:brooklyn-bay-ridge,Bay Ridge,Brooklyn,Public bench near 8201 3 Avenue,40.6262108,-74.0298215,SEAT.2025.0338
+area:brooklyn-bedford-stuyvesant,Bedford-Stuyvesant,Brooklyn,Public bench near 536 Gates Avenue,40.6868897,-73.9441836,SEAT.2024.0194
+area:brooklyn-bensonhurst,Bensonhurst,Brooklyn,Public bench near 7617 18 Avenue,40.6123428,-73.9969076,SEAT.2024.0127
+area:brooklyn-bergen-beach,Bergen Beach,Brooklyn,Public bench near 2206 E 66 Street,40.6156448,-73.9089346,SEAT.2023.0820
+area:brooklyn-boerum-hill,Boerum Hill,Brooklyn,Public bench near 297 Dean Street,40.6845677,-73.9827566,SEAT.2015.0141
+area:brooklyn-borough-park,Borough Park,Brooklyn,Public bench near 4921 13 Avenue,40.6341648,-73.9923096,SEAT.2023.0484
+area:brooklyn-brighton-beach,Brighton Beach,Brooklyn,"WalkNYC map on north side of Brighton Beach Avenue, between Brighton 6 Street and Brighton 5 Street",40.5776280,-73.9617946,CI-017
+area:brooklyn-broadway-junction,Broadway Junction,Brooklyn,"WalkNYC map on west side of Van Sinderen Avenue, between Fulton Street and Truxton Street",40.6782727,-73.9035860,BV-004
+area:brooklyn-broadway-triangle,Broadway Triangle,Brooklyn,"WalkNYC map on west side of Marcy Avenue, between Flushing Avenue and Ellery Street",40.6996268,-73.9502269,NR-034
+area:brooklyn-brooklyn-heights,Brooklyn Heights,Brooklyn,Public bench near 119 Montague Street,40.6949687,-73.9947456,SEAT.2026.0837
+area:brooklyn-brownsville,Brownsville,Brooklyn,Public bench near 592 Rockaway Avenue,40.6653712,-73.9097317,SEAT.2013.0411
+area:brooklyn-bushwick,Bushwick,Brooklyn,Public bench near 245 Wilson Avenue,40.6983031,-73.9213794,SEAT.2013.0309
+area:brooklyn-canarsie,Canarsie,Brooklyn,Public bench near 1678 Rockaway Parkway,40.6404388,-73.8972537,SEAT.2014.0182
+area:brooklyn-carroll-gardens,Carroll Gardens,Brooklyn,Public bench near 320 Smith Street,40.6811697,-73.9943326,SEAT.2024.0300
+area:brooklyn-city-line,City Line,Brooklyn,Public bench near 2830 Pitkin Avenue,40.6758857,-73.8679166,SEAT.2024.0499
+area:brooklyn-clinton-hill,Clinton Hill,Brooklyn,"WalkNYC map on east side of Hall Street, between Myrtle Avenue and Willoughby Street",40.6933659,-73.9658315,DB-020
+area:brooklyn-cobble-hill,Cobble Hill,Brooklyn,Public bench near 117 Columbia Street,40.6876769,-74.0016256,SEAT.2015.0109
+area:brooklyn-coney-island,Coney Island,Brooklyn,Public bench near 2906 W 19 Street,40.5762998,-73.9858646,SEAT.2024.0042
+area:brooklyn-crown-heights,Crown Heights,Brooklyn,"WalkNYC map on Eastern Parkway South Mall, between Nostrand Avenue and New York Avenue",40.6696680,-73.9501234,BCM-011
+area:brooklyn-cypress-hills,Cypress Hills,Brooklyn,Public bench near 3208 Fulton Street,40.6822152,-73.8766407,SEAT.2014.0059
+area:brooklyn-dumbo,DUMBO,Brooklyn,"WalkNYC map on east side of Jay Street, between York Street and Prospect Street",40.7013949,-73.9866887,DB-033
+area:brooklyn-ditmas-park,Ditmas Park,Brooklyn,"WalkNYC map on west side of E 16 Street, between Newkirk Avenue and Foster Avenue",40.6357622,-73.9625117,NR-090
+area:brooklyn-downtown-brooklyn,Downtown Brooklyn,Brooklyn,"WalkNYC map on north side of Willoughby Street, between Jay Street and Lawrence Street",40.6922752,-73.9870637,DB-076
+area:brooklyn-dyker-heights,Dyker Heights,Brooklyn,Public bench near 8202 13 Avenue,40.6162117,-74.0118099,SEAT.2014.0172
+area:brooklyn-east-flatbush,East Flatbush,Brooklyn,Public bench near 4115 Church Avenue,40.6513858,-73.9384386,SEAT.2012.0081
+area:brooklyn-east-new-york,East New York,Brooklyn,Public bench near 739 New Lots Avenue,40.6663637,-73.8829336,SEAT.2018.0245
+area:brooklyn-east-williamsburg,East Williamsburg,Brooklyn,"WalkNYC map on south side of Grand Street, between Bushwick Avenue and Humboldt Street",40.7118491,-73.9409173,GW-012
+area:brooklyn-erasmus,Erasmus,Brooklyn,"WalkNYC map on west side of Nostrand Avenue, between Church Avenue and Erasmus Street",40.6503088,-73.9495868,B44-013
+area:brooklyn-farragut,Farragut,Brooklyn,Public bench near 4024 Glenwood Road,40.6345498,-73.9374646,SEAT.2024.0547
+area:brooklyn-flatbush,Flatbush,Brooklyn,"WalkNYC map on north side of Beverley Road, between Flatbush Avenue and E 21 Street",40.6451250,-73.9582038,NR-086
+area:brooklyn-flatlands,Flatlands,Brooklyn,Public bench near 1912 Flatbush Avenue,40.6229658,-73.9377516,SEAT.2024.0124
+area:brooklyn-fort-greene,Fort Greene,Brooklyn,"WalkNYC map on north side of Fulton Street, between Lafayette Avenue and Fort Greene Place",40.6870956,-73.9762120,DB-014
+area:brooklyn-fort-hamilton,Fort Hamilton,Brooklyn,Public bench near 9602 4 Avenue,40.6149678,-74.0319545,SEAT.2026.0903
+area:brooklyn-fulton-ferry,Fulton Ferry,Brooklyn,Public bench near 20 Old Fulton Street,40.7026317,-73.9940986,SEAT.2025.0070
+area:brooklyn-gerritsen-beach,Gerritsen Beach,Brooklyn,Public bench near 2700 Gerritsen Avenue,40.5932138,-73.9257236,SEAT.2025.0241
+area:brooklyn-gowanus,Gowanus,Brooklyn,Public bench near 356 4 Avenue,40.6733978,-73.9864216,SEAT.2024.0504
+area:brooklyn-gravesend,Gravesend,Brooklyn,Public bench near 345 Van Sicklen Street,40.5958928,-73.9750906,SEAT.2014.0293
+area:brooklyn-greenpoint,Greenpoint,Brooklyn,Public bench near 715 Leonard Street,40.7289359,-73.9527813,SEAT.2014.0072
+area:brooklyn-homecrest,Homecrest,Brooklyn,Public bench near 1201 Avenue U,40.5984918,-73.9600466,SEAT.2017.0183
+area:brooklyn-kensington,Kensington,Brooklyn,"WalkNYC map on west side of McDonald Avenue, between Church Avenue and Albemarle Road",40.6432686,-73.9796482,FB-010
+area:brooklyn-madison,Madison,Brooklyn,Public bench near 2510 Avenue P,40.6094198,-73.9482006,SEAT.2024.0054
+area:brooklyn-manhattan-terrace,Manhattan Terrace,Brooklyn,"WalkNYC map on north side of Kings Highway, between Ocean Avenue and E 19 Street",40.6110003,-73.9539128,B82-035
+area:brooklyn-mapleton,Mapleton,Brooklyn,Public bench near 5800 20 Avenue,40.6207695,-73.9815415,SEAT.2014.0125
+area:brooklyn-marine-park,Marine Park,Brooklyn,Public bench near 3523 Avenue S,40.6098028,-73.9315486,SEAT.2025.0214
+area:brooklyn-midwood,Midwood,Brooklyn,Public bench near 2002 Avenue J,40.6256858,-73.9560066,SEAT.2024.0546
+area:brooklyn-new-lots,New Lots,Brooklyn,Public bench near 613 New Lots Avenue,40.6647361,-73.8866373,SEAT.2014.0092
+area:brooklyn-ocean-hill,Ocean Hill,Brooklyn,Public bench near 2015 Fulton Street,40.6785143,-73.9139527,SEAT.2013.0533
+area:brooklyn-ocean-parkway,Ocean Parkway,Brooklyn,Public bench near 110 Avenue N,40.6140098,-73.9735466,SEAT.2023.0515
+area:brooklyn-old-mill-basin,Old Mill Basin,Brooklyn,Public bench near 6201 Avenue U,40.6157738,-73.9140946,SEAT.2023.0780
+area:brooklyn-paerdegat-basin,Paerdegat Basin,Brooklyn,Public bench near 1070 E 83 Street,40.6338178,-73.9077236,SEAT.2015.0007
+area:brooklyn-park-slope,Park Slope,Brooklyn,Public bench near 169 7 Avenue,40.6719187,-73.9772634,SEAT.2013.0478
+area:brooklyn-parkville,Parkville,Brooklyn,Public bench near 4006 18 Avenue,40.6325178,-73.9735716,SEAT.2023.0424
+area:brooklyn-prospect-heights,Prospect Heights,Brooklyn,Public bench near 80 Underhill Avenue,40.6782064,-73.9656304,SEAT.2013.0013
+area:brooklyn-prospect-lefferts-gardens,Prospect Lefferts Gardens,Brooklyn,"WalkNYC map on north side of Lincoln Road, between Flatbush Avenue and Ocean Avenue",40.6608985,-73.9611954,NR-074
+area:brooklyn-prospect-park-south,Prospect Park South,Brooklyn,"WalkNYC map on north side of Church Avenue, between E 10 Street and Stratford Road",40.6467206,-73.9701951,NR-080
+area:brooklyn-red-hook,Red Hook,Brooklyn,Public bench near 353 Van Brunt Street,40.6769228,-74.0132936,SEAT.2023.0468
+area:brooklyn-remsen-village,Remsen Village,Brooklyn,Public bench near 577 Remsen Avenue,40.6526385,-73.9196659,SEAT.2017.0096
+area:brooklyn-rugby,Rugby,Brooklyn,Public bench near 941 Utica Avenue,40.6499647,-73.9300692,SEAT.2017.0113
+area:brooklyn-sea-gate,Sea Gate,Brooklyn,Public bench near 3602 Mermaid Avenue,40.5746026,-74.0020249,SEAT.2012.0127
+area:brooklyn-sheepshead-bay,Sheepshead Bay,Brooklyn,Public bench near 4614 Bedford Avenue,40.5890998,-73.9448456,SEAT.2024.0253
+area:brooklyn-south-williamsburg,South Williamsburg,Brooklyn,"WalkNYC map on west side of Lee Avenue, between Taylor Street and Wilson Street",40.7066724,-73.9611120,B44-002
+area:brooklyn-spring-creek,Spring Creek,Brooklyn,Public bench near 361 Cozine Avenue,40.6577478,-73.8786983,SEAT.2018.0193
+area:brooklyn-starrett-city,Starrett City,Brooklyn,Public bench near 1330 Pennsylvania Avenue,40.6476309,-73.8817841,SEAT.2015.0003
+area:brooklyn-sunset-park,Sunset Park,Brooklyn,Public bench near 5001 5 Avenue,40.6449128,-74.0101066,SEAT.2026.0861
+area:brooklyn-vinegar-hill,Vinegar Hill,Brooklyn,"WalkNYC map on north side of York Street, between Navy Street and Gold Street",40.7013664,-73.9809740,DB-001
+area:brooklyn-weeksville,Weeksville,Brooklyn,Public bench near 1880 Pacific Street,40.6748187,-73.9255136,SEAT.2024.0121
+area:brooklyn-williamsburg,Williamsburg,Brooklyn,"WalkNYC map on north side of Grand Street, between Driggs Avenue and Bedford Avenue",40.7140333,-73.9599640,NR-005
+area:brooklyn-windsor-terrace,Windsor Terrace,Brooklyn,Public bench near 1625 11 Avenue,40.6566558,-73.9760246,SEAT.2023.0043
+area:brooklyn-wingate,Wingate,Brooklyn,Public bench near 639 Albany Avenue,40.6587688,-73.9394936,SEAT.2024.0120
+area:manhattan-battery-park-city,Battery Park City,Manhattan,"WalkNYC map on west side of West Street, between Vesey Street and Liberty Street",40.7130955,-74.0163473,B2-209
+area:manhattan-carnegie-hill,Carnegie Hill,Manhattan,"WalkNYC map on north side of E 86 Street, between Lexington Avenue and 3 Avenue",40.7794954,-73.9553378,UE-001
+area:manhattan-central-harlem,Central Harlem,Manhattan,Public bench near 369 Lenox Avenue,40.8100767,-73.9439836,SEAT.2024.0424
+area:manhattan-chelsea,Chelsea,Manhattan,"WalkNYC map on south side of W 23 Street, between 9 Avenue and 8 Avenue",40.7462435,-74.0009531,M23-022
+area:manhattan-chinatown,Chinatown,Manhattan,"WalkNYC map on north side of Division Street, between Forsyth Street and Market Street",40.7142998,-73.9943245,CH-055
+area:manhattan-civic-center,Civic Center,Manhattan,"WalkNYC map on west side of Centre Street, between Pearl Street and Worth Street",40.7143615,-74.0026786,CH-031
+area:manhattan-columbus-circle,Columbus Circle,Manhattan,Public bench near 240 Central Park S,40.7674837,-73.9808266,SEAT.2025.0622
+area:manhattan-east-harlem,East Harlem,Manhattan,"WalkNYC map on south side of E 110 Street, between Lexington Avenue and Park Avenue",40.7947604,-73.9446422,UM-063
+area:manhattan-east-midtown,East Midtown,Manhattan,Public bench near 919 3 Avenue,40.7593437,-73.9676966,SEAT.2024.0662
+area:manhattan-east-village,East Village,Manhattan,Public bench near 140 1 Avenue,40.7278597,-73.9849426,SEAT.2025.0717
+area:manhattan-financial-district,Financial District,Manhattan,"WalkNYC map on north side of Wall Street, between Broad Street and William Street",40.7068757,-74.0101856,LM-166
+area:manhattan-flatiron,Flatiron,Manhattan,"WalkNYC map on south side of E 23 Street, between Broadway and Madison Avenue",40.7411081,-73.9888290,M23-026
+area:manhattan-gramercy,Gramercy,Manhattan,Public bench near 247 3 Avenue,40.7370338,-73.9842837,SEAT.2016.0146
+area:manhattan-greenwich-village,Greenwich Village,Manhattan,Public bench near 169 Thompson Street,40.7276784,-74.0003949,SEAT.2018.0235
+area:manhattan-hamilton-heights,Hamilton Heights,Manhattan,Public bench near 1658 Amsterdam Avenue,40.8234966,-73.9489979,SEAT.2013.0517
+area:manhattan-hell-s-kitchen,Hell's Kitchen,Manhattan,Public bench near 742 10 Avenue,40.7649657,-73.9913796,SEAT.2014.0155
+area:manhattan-hudson-square,Hudson Square,Manhattan,"WalkNYC map on east side of Varick Street, between Spring Street and Dominick Street",40.7255622,-74.0056453,LM-181
+area:manhattan-hudson-yards,Hudson Yards,Manhattan,"WalkNYC map on south side of W 34 Street, between 10 Avenue and Dyer Avenue",40.7544096,-73.9989651,M34-014
+area:manhattan-inwood,Inwood,Manhattan,"WalkNYC map on west side of Broadway, between W 207 Street and W 204 Street",40.8677002,-73.9214811,UM-009
+area:manhattan-kips-bay,Kips Bay,Manhattan,Public bench near 550 2 Avenue,40.7424417,-73.9774096,SEAT.2024.0614
+area:manhattan-lenox-hill,Lenox Hill,Manhattan,"WalkNYC map on east side of 2 Avenue, between E 72 Street and E 71 Street",40.7686310,-73.9583463,UE-021
+area:manhattan-lincoln-square,Lincoln Square,Manhattan,Public bench near 127 Amsterdam Avenue,40.7742880,-73.9846428,SEAT.2013.0134
+area:manhattan-little-italy,Little Italy,Manhattan,"WalkNYC map on west side of Mulberry Street, between Grand Street and Hester Street",40.7192172,-73.9974137,CH-010
+area:manhattan-lower-east-side,Lower East Side,Manhattan,"WalkNYC map on west side of Clinton Street, between Delancey Street and Rivington Street",40.7180398,-73.9856711,LM-147
+area:manhattan-manhattan-valley,Manhattan Valley,Manhattan,Public bench near 885 Columbus Avenue,40.7973391,-73.9641053,SEAT.2017.0202
+area:manhattan-manhattanville,Manhattanville,Manhattan,"WalkNYC map on south side of W 125 Street, between Broadway and Amsterdam Avenue",40.8153403,-73.9581573,UM-086
+area:manhattan-marble-hill,Marble Hill,Manhattan,"WalkNYC map on north side of W 225 Street, between Broadway and Marble Hill Avenue",40.8744804,-73.9106030,KB-002
+area:manhattan-midtown,Midtown,Manhattan,"WalkNYC map on west side of 6 Avenue, between W 43 Street and W 44 Street",40.7555940,-73.9834260,MT-208
+area:manhattan-midtown-south,Midtown South,Manhattan,"WalkNYC map on east side of 6 Avenue, between W 32 Street and W 31 Street",40.7483840,-73.9886737,TFP-084
+area:manhattan-morningside-heights,Morningside Heights,Manhattan,Public bench near 2900 Broadway,40.8061412,-73.9650280,SEAT.2015.0112
+area:manhattan-murray-hill,Murray Hill,Manhattan,Public bench near 52 Park Avenue,40.7492477,-73.9799726,SEAT.2025.0014
+area:manhattan-noho,Noho,Manhattan,Public bench near 167 Crosby Street,40.7260165,-73.9949476,SEAT.2013.0482
+area:manhattan-roosevelt-island,Roosevelt Island,Manhattan,"WalkNYC map on east side of Roosevelt Island Ferry Terminal, between E Main Street and North Loop Road",40.7567921,-73.9528485,RI-001
+area:manhattan-seaport,Seaport,Manhattan,"WalkNYC map on south side of Pearl Street, between Fulton Street and Beekman Street",40.7077361,-74.0035883,M15-003
+area:manhattan-soho,Soho,Manhattan,Public bench near 477 Broadway,40.7214447,-74.0002696,SEAT.2024.0382
+area:manhattan-stuyvesant-town,Stuyvesant Town,Manhattan,Public bench near 315 Avenue C,40.7315847,-73.9742676,SEAT.2023.0534
+area:manhattan-sugar-hill,Sugar Hill,Manhattan,Public bench near 1865 Amsterdam Avenue,40.8297548,-73.9441543,SEAT.2017.0077
+area:manhattan-sutton-place,Sutton Place,Manhattan,"WalkNYC map on north side of E 60 Street, between 2 Avenue and 3 Avenue",40.7613873,-73.9640513,UE-059
+area:manhattan-times-square,Times Square,Manhattan,Public bench near 1230 6 Avenue,40.7588757,-73.9810356,SEAT.2026.0881
+area:manhattan-tribeca,Tribeca,Manhattan,"WalkNYC map on west side of Hudson Street, between Beach Street and North Moore Street",40.7204630,-74.0085991,LM-101
+area:manhattan-tudor-city,Tudor City,Manhattan,"WalkNYC map on west side of 2 Avenue, between E 42 Street and E 41 Street",40.7496459,-73.9725022,M15-030
+area:manhattan-turtle-bay,Turtle Bay,Manhattan,"WalkNYC map on west side of 2 Avenue, between E 50 Street and E 49 Street",40.7546086,-73.9688877,M15-029
+area:manhattan-two-bridges,Two Bridges,Manhattan,"WalkNYC map on south side of Madison Street, between Catherine Street and Oliver Street",40.7119403,-73.9973060,M15-004
+area:manhattan-union-square,Union Square,Manhattan,"WalkNYC map on north side of E 14 Street, between Union Square East and Irving Place",40.7343458,-73.9894940,M14-008
+area:manhattan-upper-east-side,Upper East Side,Manhattan,"WalkNYC map on north side of E 79 Street, between Madison Avenue and Park Avenue",40.7762385,-73.9617100,M79-007
+area:manhattan-upper-west-side,Upper West Side,Manhattan,"WalkNYC map on west side of Broadway, between W 86 Street and W 85 Street",40.7881906,-73.9768305,UW-057
+area:manhattan-washington-heights,Washington Heights,Manhattan,"WalkNYC map on east side of Overlook Terrace, between W 184 Street and W 186 Street",40.8527990,-73.9364368,UM-020
+area:manhattan-west-village,West Village,Manhattan,Public bench near 601 Hudson Street,40.7371347,-74.0058566,SEAT.2025.0682
+area:manhattan-yorkville,Yorkville,Manhattan,"WalkNYC map on west side of York Avenue, between E 86 Street and E 87 Street",40.7762164,-73.9470626,M86-006
+area:queens-arverne,Arverne,Queens,"WalkNYC map on north side of Rockaway Beach Boulevard, between Beach 67 Street and Beach 69 Street",40.5908027,-73.7962305,QWH-035
+area:queens-astoria,Astoria,Queens,"WalkNYC map on north side of Hoyt Avenue North, between 31 Street and 29 Street",40.7710459,-73.9172955,M60-024
+area:queens-astoria-heights,Astoria Heights,Queens,Public bench near 19-10 Hazen Street,40.7735727,-73.8933006,SEAT.2024.0571
+area:queens-auburndale,Auburndale,Queens,Public bench near 34-65 192nd Street,40.7658829,-73.7896347,SEAT.2015.0073
+area:queens-bayside,Bayside,Queens,Public bench near 38-13 Bell Boulevard,40.7662047,-73.7722798,SEAT.2013.0058
+area:queens-bellaire,Bellaire,Queens,Public bench near 219-01 89 Avenue,40.7298897,-73.7426986,SEAT.2026.0974
+area:queens-bellerose,Bellerose,Queens,Public bench near 239-19 Braddock Avenue,40.7266077,-73.7282986,SEAT.2026.0980
+area:queens-briarwood,Briarwood,Queens,"WalkNYC map on west side of Sutphin Boulevard, between Hillside Avenue and 88 Avenue",40.7054955,-73.8096689,Q44-057
+area:queens-broadway-flushing,Broadway-Flushing,Queens,Public bench near 42-15 166 Street,40.7589637,-73.8003400,SEAT.2014.0061
+area:queens-brookville,Brookville,Queens,Public bench near 148-15 230 Street,40.6561473,-73.7531055,SEAT.2016.0055
+area:queens-cambria-heights,Cambria Heights,Queens,Public bench near 22901 Linden Blvd,40.6926461,-73.7318205,SEAT.2017.0090
+area:queens-college-point,College Point,Queens,Public bench near 126-11 15 Avenue,40.7851406,-73.8413778,SEAT.2013.0223
+area:queens-corona,Corona,Queens,Public bench near 107-24 Corona Avenue,40.7433630,-73.8554264,SEAT.2014.0038
+area:queens-ditmars-steinway,Ditmars-Steinway,Queens,Public bench near 21-45 31st Street,40.7769316,-73.9094742,SEAT.2013.0220
+area:queens-douglaston,Douglaston,Queens,Public bench near 242-03 Northern Boulevard,40.7654835,-73.7441533,SEAT.2013.0089
+area:queens-dutch-kills,Dutch Kills,Queens,Public bench near 38-27 31st Street,40.7524812,-73.9329947,SEAT.2018.0109
+area:queens-east-elmhurst,East Elmhurst,Queens,Public bench near 98-08 Astoria Boulevard,40.7621037,-73.8709566,SEAT.2024.0617
+area:queens-edgemere,Edgemere,Queens,Public bench near 180 Beach 35 Street,40.5944930,-73.7672211,SEAT.2014.0359
+area:queens-elmhurst,Elmhurst,Queens,Public bench near 81-25 Broadway,40.7430536,-73.8829915,SEAT.2015.0069
+area:queens-far-rockaway,Far Rockaway,Queens,Public bench near 21-07 Mott Avenue,40.6046118,-73.7537956,SEAT.2022.0042
+area:queens-floral-park,Floral Park,Queens,Public bench near 260-19 Hillside Avenue,40.7375577,-73.7077456,SEAT.2024.0344
+area:queens-flushing,Flushing,Queens,Public bench near 36-22 Main Street,40.7626837,-73.8317196,SEAT.2023.0665
+area:queens-forest-hills,Forest Hills,Queens,Public bench near 106-1 69 Road,40.7235767,-73.8477731,SEAT.2014.0337
+area:queens-forest-hills-gardens,Forest Hills Gardens,Queens,Public bench near 71-35 Austin Street,40.7198480,-73.8435243,SEAT.2013.0119
+area:queens-fresh-meadows,Fresh Meadows,Queens,Public bench near 195-02 69 Avenue,40.7368268,-73.7779081,SEAT.2016.0113
+area:queens-glen-oaks,Glen Oaks,Queens,Public bench near 253-22 Union Turnpike,40.7442431,-73.7169604,SEAT.2013.0524
+area:queens-glendale,Glendale,Queens,"WalkNYC map on south side of Myrtle Avenue, between 70 Street and 69 Place",40.7018478,-73.8812844,RD-001
+area:queens-hallets-point,Hallets Point,Queens,Public bench near 30-01 Vernon Blvd,40.7716375,-73.9340151,SEAT.2018.0079
+area:queens-hammels,Hammels,Queens,"WalkNYC map on south side of Rockaway Beach Boulevard, between Beach 84 Street and Beach 81 Street",40.5876898,-73.8094079,QWH-021
+area:queens-hillcrest,Hillcrest,Queens,Public bench near 167-01 Union Turnpike,40.7228363,-73.8008113,SEAT.2016.0116
+area:queens-hollis,Hollis,Queens,Public bench near 202-15 Jamaica Avenue,40.7136017,-73.7564746,SEAT.2024.0327
+area:queens-holliswood,Holliswood,Queens,Public bench near 197-27 Hillside Avenue,40.7188317,-73.7648046,SEAT.2025.0605
+area:queens-howard-beach,Howard Beach,Queens,Public bench near 162-54 Cross Bay Blvd,40.6526833,-73.8384864,SEAT.2019.0033
+area:queens-hunters-point,Hunters Point,Queens,"WalkNYC map on west side of Vernon Boulevard, between 50 Avenue and 49 Avenue",40.7431029,-73.9540696,LI-029
+area:queens-jackson-heights,Jackson Heights,Queens,Public bench near 35-24 83 Street,40.7510081,-73.8836630,SEAT.2014.0037
+area:queens-jamaica-center,Jamaica Center,Queens,"WalkNYC map on north side of Jamaica Avenue, between 163 Street and 162 Street",40.7047213,-73.7969596,JM-037
+area:queens-jamaica-estates,Jamaica Estates,Queens,Public bench near 175-67 Hillside Avenue,40.7123257,-73.7856006,SEAT.2025.0593
+area:queens-jamaica-hills,Jamaica Hills,Queens,Public bench near 166-07 Hillside Avenue,40.7097137,-73.7961336,SEAT.2025.0587
+area:queens-kew-gardens,Kew Gardens,Queens,Public bench near 119-20 Metropolitan Avenue,40.7058936,-73.8311578,SEAT.2017.0085
+area:queens-kew-gardens-hills,Kew Gardens Hills,Queens,Public bench near 149-01 Union Turnpike,40.7188287,-73.8138176,SEAT.2025.0077
+area:queens-laurelton,Laurelton,Queens,Public bench near 139-15 Francis Lewis Boulevard,40.6660127,-73.7359056,SEAT.2024.0333
+area:queens-lefrak-city,Lefrak City,Queens,Public bench near 96-05 Horace Harding Expressway,40.7346450,-73.8635362,SEAT.2014.0228
+area:queens-linden-hill,Linden Hill,Queens,Public bench near 31-13 138 Street,40.7700647,-73.8303736,SEAT.2023.0085
+area:queens-lindenwood,Lindenwood,Queens,"WalkNYC map on west side of Cross Bay Boulevard, between 157 Avenue and 158 Avenue",40.6620877,-73.8407946,QWH-015
+area:queens-little-neck,Little Neck,Queens,Public bench near 251-32 Northern Boulevard,40.7695247,-73.7362566,SEAT.2025.0127
+area:queens-long-island-city,Long Island City,Queens,"WalkNYC map on east side of 43 Avenue, between 27 Street and Crescent Street",40.7483913,-73.9416524,LI-033
+area:queens-maspeth,Maspeth,Queens,Public bench near 66-62 Grand Avenue,40.7249921,-73.8968313,SEAT.2013.0217
+area:queens-middle-village,Middle Village,Queens,Public bench near 72-31 Metropolitan Avenue,40.7126447,-73.8807009,SEAT.2014.0143
+area:queens-murray-hill,Murray Hill,Queens,"WalkNYC map on south side of Roosevelt Avenue, between 150 Street and 149 Place",40.7635938,-73.8145634,FG-057
+area:queens-north-corona,North Corona,Queens,"WalkNYC map on north side of Roosevelt Avenue, between 111 Street and 108 Street",40.7515787,-73.8561683,CO-024
+area:queens-oakland-gardens,Oakland Gardens,Queens,Public bench near 220-1 64 Avenue,40.7473085,-73.7561264,SEAT.2016.0110
+area:queens-ozone-park,Ozone Park,Queens,"WalkNYC map on east side of Cross Bay Boulevard, between Liberty Avenue and 108 Avenue",40.6801514,-73.8444284,QWH-045
+area:queens-pomonok,Pomonok,Queens,Public bench near 69-21 164th Street,40.7326394,-73.8048467,SEAT.2016.0078
+area:queens-queens-village,Queens Village,Queens,Public bench near 96-82 Springfield Boulevard,40.7175607,-73.7355116,SEAT.2024.0359
+area:queens-queensboro-hill,Queensboro Hill,Queens,"WalkNYC map on west side of Main Street, between Horace Harding Expressway and 60 Avenue",40.7429779,-73.8256677,Q44-050
+area:queens-queensbridge,Queensbridge,Queens,Public bench near 9-99 41st Avenue,40.7564724,-73.9470002,SEAT.2018.0099
+area:queens-ravenswood,Ravenswood,Queens,Public bench near 21-10 Broadway,40.7650043,-73.9314713,SEAT.2014.0311
+area:queens-rego-park,Rego Park,Queens,Public bench near 9209 63 Drive,40.7276767,-73.8639893,SEAT.2013.0298
+area:queens-richmond-hill,Richmond Hill,Queens,Public bench near 118-14 Hillside Avenue,40.7009447,-73.8319361,SEAT.2013.0522
+area:queens-ridgewood,Ridgewood,Queens,Public bench near 19-78 Madison Street,40.7049217,-73.9030956,SEAT.2013.0211
+area:queens-rochdale,Rochdale,Queens,Public bench near 169-09 137 Avenue,40.6727049,-73.7707164,SEAT.2013.0087
+area:queens-rockaway-beach,Rockaway Beach,Queens,"WalkNYC map on south side of Rockaway Beach Boulevard, between Beach 95 Street and Beach 96 Street",40.5853637,-73.8177929,QWH-032
+area:queens-rockaway-park,Rockaway Park,Queens,Public bench near 211 Beach 116 Street,40.5801473,-73.8375521,SEAT.2014.0358
+area:queens-rosedale,Rosedale,Queens,Public bench near 251-11 Weller Avenue,40.6594446,-73.7348104,SEAT.2016.0107
+area:queens-south-jamaica,South Jamaica,Queens,Public bench near 108-6 Guy R Brewer Boulevard,40.6963177,-73.7911686,SEAT.2024.0649
+area:queens-south-ozone-park,South Ozone Park,Queens,Public bench near 128-16 Rockaway Boulevard,40.6749050,-73.8091017,SEAT.2014.0187
+area:queens-springfield-gardens,Springfield Gardens,Queens,Public bench near 145-00 Springfield Boulevard,40.6650777,-73.7586986,SEAT.2016.0198
+area:queens-st-albans,St. Albans,Queens,Public bench near 195-03 Linden Boulevard,40.6932844,-73.7567103,SEAT.2016.0100
+area:queens-sunnyside,Sunnyside,Queens,Public bench near 35-12 Queens Boulevard,40.7437647,-73.9290776,SEAT.2013.0314
+area:queens-sunnyside-gardens,Sunnyside Gardens,Queens,Public bench near 45-26 43 Avenue,40.7448367,-73.9185096,SEAT.1900.0009
+area:queens-utopia,Utopia,Queens,Public bench near 68-05 Fresh Meadow Lane,40.7334715,-73.7945483,SEAT.2016.0111
+area:queens-wave-crest,Wave Crest,Queens,Public bench near 233 Beach 20 Street,40.5969888,-73.7543506,SEAT.2016.0199
+area:queens-whitestone,Whitestone,Queens,Public bench near 14-41 150 Street,40.7876897,-73.8133086,SEAT.2022.0028
+area:queens-willets-point,Willets Point,Queens,"WalkNYC map on west side of College Point Boulevard, between Roosevelt Avenue and 40 Road",40.7578772,-73.8343212,FG-024
+area:queens-woodhaven,Woodhaven,Queens,Public bench near 88-08 Jamaica Avenue,40.6926287,-73.8559586,SEAT.2025.0079
+area:queens-woodside,Woodside,Queens,"WalkNYC map on east side of 61 Street, between Roosevelt Avenue and 39 Avenue",40.7457940,-73.9032252,WO-008
+area:staten-island-annadale,Annadale,Staten Island,Public bench near 856 Annadale Road,40.5409431,-74.1775050,SEAT.2016.0211
+area:staten-island-arrochar,Arrochar,Staten Island,Public bench near 134 McClean Avenue,40.5979893,-74.0664014,SEAT.2012.0208
+area:staten-island-bulls-head,Bulls Head,Staten Island,Public bench near 3101 Victory Boulevard,40.6072198,-74.1629095,SEAT.2024.0583
+area:staten-island-castleton-corners,Castleton Corners,Staten Island,Public bench near 1886 Victory Boulevard,40.6127118,-74.1266685,SEAT.2024.0367
+area:staten-island-clifton,Clifton,Staten Island,"WalkNYC map on east side of Bay Street, between Townsend Avenue and Norwood Avenue",40.6216799,-74.0717912,NS-022
+area:staten-island-concord,Concord,Staten Island,Public bench near 2086 Clove Road,40.6036558,-74.0835405,SEAT.2024.0365
+area:staten-island-dongan-hills,Dongan Hills,Staten Island,Public bench near 50 Jefferson Street,40.5905405,-74.0978138,SEAT.2014.0238
+area:staten-island-elm-park,Elm Park,Staten Island,Public bench near 168 Hooker Place,40.6308753,-74.1448863,SEAT.2014.0243
+area:staten-island-eltingville,Eltingville,Staten Island,Public bench near 3844 Richmond Avenue,40.5441018,-74.1652805,SEAT.2024.0586
+area:staten-island-emerson-hill,Emerson Hill,Staten Island,Public bench near 11 Ralph Place,40.6051712,-74.0915695,SEAT.2016.0212
+area:staten-island-fox-hills,Fox Hills,Staten Island,Public bench near 465 Vanderbilt Avenue,40.6149718,-74.0851315,SEAT.2023.0361
+area:staten-island-graniteville,Graniteville,Staten Island,Public bench near 188-192 Forest Avenue,40.6254248,-74.1524085,SEAT.2023.0298
+area:staten-island-grant-city,Grant City,Staten Island,Public bench near 2154 Hylan Blvd,40.5776426,-74.1024214,SEAT.2016.0213
+area:staten-island-grasmere,Grasmere,Staten Island,Public bench near 1150 Hylan Boulevard,40.5984928,-74.0811265,SEAT.2023.0293
+area:staten-island-greenridge,Greenridge,Staten Island,Public bench near 380 Genesee Avenue,40.5525066,-74.1694610,SEAT.2014.0236
+area:staten-island-grymes-hill,Grymes Hill,Staten Island,Public bench near 230 Broad Street,40.6237398,-74.0819945,SEAT.2025.0044
+area:staten-island-huguenot,Huguenot,Staten Island,Public bench near 100 Luten Avenue,40.5285170,-74.1924462,SEAT.2012.0207
+area:staten-island-manor-heights,Manor Heights,Staten Island,Public bench near 819 Manor Road,40.6066219,-74.1208312,SEAT.2018.0115
+area:staten-island-mariner-s-harbor,Mariner's Harbor,Staten Island,"WalkNYC map on north side of Richmond Terrace, between Van Name Avenue and Mariners Lane",40.6369244,-74.1527657,NS-001
+area:staten-island-midland-beach,Midland Beach,Staten Island,Public bench near 442 Midland Avenue,40.5751088,-74.0984010,SEAT.2015.0097
+area:staten-island-new-brighton,New Brighton,Staten Island,Public bench near 91 Henderson Avenue,40.6411058,-74.0949445,SEAT.2023.0346
+area:staten-island-new-dorp,New Dorp,Staten Island,Public bench near 33 New Dorp Plaza South,40.5739754,-74.1166167,SEAT.2017.0011
+area:staten-island-old-town,Old Town,Staten Island,Public bench near 180 Burgher Avenue,40.5923618,-74.0916985,SEAT.2026.0940
+area:staten-island-port-richmond,Port Richmond,Staten Island,Public bench near 161 Park Avenue,40.6367293,-74.1327246,SEAT.2014.0244
+area:staten-island-randall-manor,Randall Manor,Staten Island,Public bench near 211 Forest Avenue,40.6318078,-74.0967575,SEAT.2025.0131
+area:staten-island-richmond-town,Richmond Town,Staten Island,Public bench near 30 Natick Street,40.5711360,-74.1325865,SEAT.2014.0237
+area:staten-island-rosebank,Rosebank,Staten Island,Public bench near 1125 Bay Street,40.6158407,-74.0672852,SEAT.2012.0209
+area:staten-island-st-george,St. George,Staten Island,"WalkNYC map on west side of Richmond Terrace, between Wall Street and Jersey Street",40.6445868,-74.0767808,NS-036
+area:staten-island-stapleton,Stapleton,Staten Island,"WalkNYC map on west side of Bay Street, between Water Street and Canal Street",40.6270410,-74.0759618,NS-016
+area:staten-island-sunnyside,Sunnyside,Staten Island,Public bench near 1172 Victory Boulevard,40.6166028,-74.1029945,SEAT.2023.0352
+area:staten-island-tompkinsville,Tompkinsville,Staten Island,"WalkNYC map on south side of Victory Boulevard, at Bay Street",40.6376574,-74.0766981,NS-010
+area:staten-island-tottenville,Tottenville,Staten Island,Public bench near 330 Yetman Avenue,40.5086535,-74.2433294,SEAT.2014.0235
+area:staten-island-travis,Travis,Staten Island,Public bench near 4162 Victory Boulevard,40.5908728,-74.1919585,SEAT.2023.0644
+area:staten-island-west-new-brighton,West New Brighton,Staten Island,Public bench near 531 Forest Avenue,40.6303368,-74.1079825,SEAT.2024.0654
+area:staten-island-westerleigh,Westerleigh,Staten Island,Public bench near 1520 Forest Avenue,40.6242343,-74.1392640,SEAT.2014.0071

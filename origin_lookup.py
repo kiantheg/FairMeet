@@ -7,7 +7,39 @@ from http.client import HTTPException
 from urllib.parse import urlencode
 from urllib.request import Request, urlopen
 
-from places import PLACES
+# Local geocoding aliases for public starting landmarks (NYC GeoSearch and OpenStreetMap).
+LANDMARKS = (
+    ('Union Square Park', 'Manhattan', (40.736556, -73.989158)),
+    ('Essex Market', 'Manhattan', (40.717682, -73.988553)),
+    ('Roscoe Conkling monument', 'Manhattan', (40.741268, -73.988105)),
+    ('Grand Central Terminal', 'Manhattan', (40.752248, -73.977582)),
+    ('Chelsea Market', 'Manhattan', (40.742283, -74.004568)),
+    ('Sylvia’s', 'Manhattan', (40.808596, -73.944429)),
+    ('Malecón', 'Manhattan', (40.846512, -73.938894)),
+    ('City Point', 'Brooklyn', (40.690673, -73.983302)),
+    ('Juliana’s Pizza', 'Brooklyn', (40.702751, -73.993435)),
+    ('Devoción', 'Brooklyn', (40.71457, -73.9621)),
+    ('Moore Street Market', 'Brooklyn', (40.703551, -73.941138)),
+    ('Japan Village', 'Brooklyn', (40.656182, -74.006132)),
+    ('Brownsville Community Culinary Center', 'Brooklyn', (40.669025, -73.907891)),
+    ('Nathan’s Famous', 'Brooklyn', (40.575285, -73.981469)),
+    ('Bohemian Hall & Beer Garden', 'Queens', (40.77274, -73.915718)),
+    ('Jackson Diner', 'Queens', (40.747509, -73.891279)),
+    ('New World Mall', 'Queens', (40.759526, -73.829987)),
+    ('Eddie’s Sweet Shop', 'Queens', (40.710138, -73.847303)),
+    ('Jamaica Farmers Market site', 'Queens', (40.70414, -73.799747)),
+    ('JD Indian Cuisine', 'Queens', (40.736899, -73.711452)),
+    ('The Rockaway Hotel', 'Queens', (40.581546, -73.830139)),
+    ('Hudson Smokehouse', 'Bronx', (40.807112, -73.927653)),
+    ('Court Deli', 'Bronx', (40.82698, -73.924588)),
+    ('Arthur Avenue Retail Market', 'Bronx', (40.854698, -73.888189)),
+    ('Lloyd’s Carrot Cake', 'Bronx', (40.894029, -73.89671)),
+    ('Original Crab Shanty', 'Bronx', (40.848616, -73.787371)),
+    ('St. George Theatre', 'Staten Island', (40.642059, -74.077327)),
+    ('Denino’s Pizzeria', 'Staten Island', (40.630176, -74.140353)),
+    ('Piece-A-Cake', 'Staten Island', (40.573455, -74.114806)),
+    ('Main Street Coffee', 'Staten Island', (40.51081, -74.24835)),
+)
 
 
 GEOSEARCH = "https://geosearch.planninglabs.nyc/v2/search"
@@ -97,9 +129,9 @@ def resolve_origin(query: str) -> tuple[float, float]:
     text = _normalize(re.sub(r"\b(\d{5})-\d{4}\b", r"\1", street))
     if not text:
         raise ValueError("Enter an NYC street address.")
-    for place in PLACES:
-        if _matches(text, place.landmark, place.borough):
-            return place.point
+    for name, borough, point in LANDMARKS:
+        if _matches(text, name, borough):
+            return point
 
     request = Request(GEOSEARCH + "?" + urlencode({"text": street, "size": 25, "private": "true"}),
                       headers={"User-Agent": "FairMeet/0.2", "Accept": "application/json"})

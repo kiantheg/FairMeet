@@ -1,5 +1,6 @@
 import unittest
 from contextlib import ExitStack
+from dataclasses import replace
 from datetime import datetime, time
 from pathlib import Path
 from unittest.mock import patch
@@ -7,8 +8,9 @@ from zoneinfo import ZoneInfo
 
 from streamlit.testing.v1 import AppTest
 
+from area_catalog import Area
 from citywide_transit import SubwayNetwork
-from places import PLACES
+from venues import Venue, VenueSearch
 from planner import MeetingArea, Rider
 from realtime import LiveUpdates, Snapshot, TripChange
 from routing import Connection, Timetable
@@ -27,17 +29,35 @@ class MeetupFormTest(unittest.TestCase):
     def setUp(self):
         stack = ExitStack()
         self.addCleanup(stack.close)
-        places = PLACES[:2]
-        self.names = [place.area for place in places]
+        places = (
+            Venue(id="cafe:1", name="Market Café", point=(40.71, -73.99), kind="Coffee",
+                  address="12 Market St", borough="Manhattan", rating=4.5, review_count=72,
+                  source="Yelp", url="https://www.yelp.com/biz/market", open_at_meetup=True,
+                  foursquare_rating=8.7, foursquare_count=93, foursquare_url="https://foursquare.com/v/market"),
+            Venue(id="food:2", name="Park Kitchen", point=(40.73, -73.995), kind="Food",
+                  address="90 Park St", borough="Manhattan", rating=None, review_count=None,
+                  source="NYC Health", url="https://data.cityofnewyork.us/resource/43nn-pn8j.json", open_at_meetup=None),
+        )
+        places += tuple(Venue(id=f"deli:{n}", name=f"Deli {n}", point=(40.711 + n * .0003, -73.99),
+                              kind="Food", address=f"{n} Market St", borough="Manhattan") for n in range(1, 9))
+        places = (*places[:-1], replace(places[-1], source="Yelp", url="https://www.yelp.com/biz/fixture-deli",
+                                       rating=4.9, review_count=32))
+        self.places = places
+        self.areas = (
+            Area(id="market", name="Lower East Side", meeting_point="Market Street plaza", point=places[0].point,
+                 borough="Manhattan"),
+            Area(id="park", name="Union Square", meeting_point="Union Square north entrance", point=places[1].point,
+                 borough="Manhattan"),
+        )
         train = Connection("train", "start", "exit", 18 * 60 + 20, 18 * 60 + 24)
         network = SubwayNetwork(platforms={}, stop_names={"start": "Origin station", "exit": "Market station"},
                                 route_names={"R": "R"}, trip_routes={"train": "R"},
                                 trip_headsigns={}, trip_dates={"train": NOW.date()}, timetable=Timetable([train]))
 
         def walks(network, points, catalog):
-            self.assertEqual(len(catalog), len(PLACES))
-            areas = [MeetingArea(p.area, p.name, {"exit": 1} if p == places[0] else {}) for p in places]
-            riders = [Rider(f"Friend {i}", {"start": 2}, {places[1].area: 14}) for i in range(1, len(points) + 1)]
+            self.assertEqual(tuple(catalog), self.areas)
+            areas = [MeetingArea(a.id, a.meeting_point, {"exit": 1} if a == self.areas[0] else {}) for a in catalog]
+            riders = [Rider(f"Friend {i}", {"start": 2}, {self.areas[1].id: 14}) for i in range(1, len(points) + 1)]
             return riders, areas
 
         stack.enter_context(patch("app.datetime", Clock))
@@ -46,7 +66,12 @@ class MeetupFormTest(unittest.TestCase):
         stack.enter_context(patch("app.ensure_schedule", return_value=True))
         stack.enter_context(patch("app.city_schedule", return_value=network))
         self.locate = stack.enter_context(patch("citywide_meetup.resolve_origin", return_value=(40.7, -74.0)))
-        stack.enter_context(patch("citywide_meetup.prepare_walks", side_effect=walks))
+        stack.enter_context(patch("citywide_meetup.meeting_areas", return_value=self.areas))
+        self.search = stack.enter_context(patch("citywide_meetup.discover_venues",
+                                               return_value=VenueSearch(venues=places, source="Yelp + Foursquare", notice="")))
+        self.walks = stack.enter_context(patch("citywide_meetup.prepare_walks", side_effect=walks))
+        stack.enter_context(patch("app.show_city_map"))
+        self.map = stack.enter_context(patch("app.show_route_map"))
         self.fetch = stack.enter_context(patch("citywide_meetup.collect_updates", return_value=LiveUpdates({}, {"r": Snapshot("unavailable")})))
         stack.enter_context(patch("realtime.time", return_value=NOW.timestamp()))
         # Streamlit 1.65 gives each AppTest its own component registry.
@@ -63,15 +88,28 @@ class MeetupFormTest(unittest.TestCase):
         self.app.button[0].click().run()
         self.assertFalse(self.app.exception)
 
-    def test_one_address_gets_places_and_a_schedule_fallback(self):
+    def test_one_address_gets_areas_nearby_listings_and_a_schedule_fallback(self):
         self.submit(["Private home address"])
-        self.assertEqual(self.app.subheader.values, self.names)
+        self.assertEqual(self.search.call_args.args[0], tuple(a.point for a in self.areas))
+        self.assertEqual([b.key for b in self.app.button if b.key and b.key.startswith("pick-")],
+                         [f"pick-{a.id}" for a in self.areas])
+        self.assertIsNone(self.map.call_args.kwargs["origins"])
         self.assertEqual(list(self.app.dataframe[0].value["Route"]), ["R"])
         self.assertEqual(list(self.app.dataframe[0].value["Early"]), ["5m"])
         self.assertIn("Live predictions unavailable", " ".join(self.app.caption.values))
+        self.assertIn("Powered by Foursquare", " ".join(self.app.caption.values))
         self.assertFalse(self.app.get("bidi_component"))
+        cards = " ".join(h.proto.body for h in self.app.get("html"))
         self.assertNotIn("Private home address", " ".join(self.app.markdown.values))
-        self.assertFalse(self.app.radio)
+        self.assertNotIn("Private home address", cards)
+        self.assertIn("Lower East Side", cards)
+        self.assertIn("Market Street plaza", cards)
+        self.assertIn("Union Square", cards)
+        self.assertNotIn("Private home address", str(self.app.session_state["saved_meetup"]))
+        self.assertNotIn("address-0-1", self.app.session_state)
+        for expected in ("rating-9.png", "4.5/5", "72 reviews", "8.7/10", "93 ratings",
+                         "Customer rating unavailable", "Check Google Maps reviews"):
+            self.assertIn(expected, cards)
         self.fetch.assert_called_once()
         self.app.button[0].click().run()
         fields = self.app.get("bidi_component")
@@ -83,10 +121,52 @@ class MeetupFormTest(unittest.TestCase):
         self.locate.assert_called_once_with("Shared apartment")
         self.fetch.assert_called_once()
 
+    def test_switching_maps_reuses_the_snapshot_and_only_reveals_the_chosen_coordinate(self):
+        first, second = (40.7, -74.0), (40.72, -73.98)
+        self.locate.side_effect = [first, second]
+        self.submit(["Address one", "Address two"])
+        self.assertIsNone(self.map.call_args.kwargs["origins"])
+        self.app.selectbox(key="private_view").set_value("Friend 2").run()
+        self.assertFalse(self.app.exception)
+        self.assertEqual(self.map.call_args.kwargs["origins"], {"Friend 2": second})
+        self.app.button(key=f"pick-{self.areas[1].id}").click().run()
+        self.assertFalse(self.app.exception)
+        self.assertEqual(self.map.call_args.args[2].name, self.areas[1].name)
+        self.assertIsNone(self.map.call_args.kwargs["origins"])
+        self.assertEqual(list(self.app.dataframe[0].value["vs. first pick"]), ["+2m", "+2m"])
+        self.search.assert_called_once()
+        self.walks.assert_called_once()
+        self.fetch.assert_called_once()
+
+    def test_browse_pages_filters_and_sort_update_only_the_nearby_pins(self):
+        self.submit(["Address one"])
+        def pins():
+            return [v.name for v in self.map.call_args.args[3]]
+        self.assertEqual(pins(), ["Market Café", *(f"Deli {n}" for n in range(1, 6))])
+        self.app.button(key="nearby_next").click().run()
+        self.assertEqual(pins(), ["Deli 6", "Deli 7", "Deli 8"])
+        self.app.selectbox(key="nearby_order").set_value("Highest rated").run()
+        self.assertEqual(pins()[:2], ["Deli 8", "Market Café"])
+        self.app.radio(key="nearby_kind").set_value("Coffee").run()
+        self.assertEqual(pins(), ["Market Café"])
+        self.app.text_input(key="nearby_query").set_value("unavailable listing").run()
+        self.assertEqual(pins(), [])
+        self.assertIn("No places match", self.app.info[0].value)
+        self.app.button(key="pick-park").click().run()
+        self.assertFalse(self.app.exception)
+        self.assertEqual(self.map.call_args.args[2].id, "park")
+        self.assertEqual(self.app.text_input(key="nearby_query").value, "")
+        self.app.radio(key="nearby_kind").set_value("All").run()
+        self.assertEqual(pins(), ["Park Kitchen"])
+        self.search.assert_called_once()
+        self.walks.assert_called_once()
+        self.fetch.assert_called_once()
+
     def test_cancelled_train_changes_the_recommendation_for_all_three(self):
         self.fetch.return_value = LiveUpdates({"train": TripChange(cancelled=True)}, {"r": Snapshot("fresh", int(NOW.timestamp()))})
         self.submit(["Address one", "Address two", "Address three"])
-        self.assertEqual(self.app.subheader.values, [self.names[1]])
+        self.assertEqual([b.key for b in self.app.button if b.key and b.key.startswith("pick-")],
+                         [f"pick-{self.areas[1].id}"])
         self.assertEqual(list(self.app.dataframe[0].value["Route"]), ["Walk"] * 3)
         self.assertIn("1 updated run", " ".join(self.app.caption.values))
         self.fetch.assert_called_once()

@@ -83,7 +83,7 @@ def plan_meetup(
     if not riders:
         raise ValueError("A meetup needs at least one rider.")
     if len({area.name for area in areas}) != len(areas):
-        raise ValueError("Each curated area must have a unique name.")
+        raise ValueError("Each destination must have a unique ID.")
 
     trips = {area.name: [] for area in areas}
     destinations = {area.name: area.exit_walks for area in areas}
