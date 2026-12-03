@@ -15,7 +15,7 @@ def direction_steps(
     trip: RiderTiming, area: MeetingArea, platform_names: dict[str, str] | None = None,
     walking_path: StreetWalk | None = None,
     exit_path: StreetWalk | None = None,
-    *, train_names: dict[str, str] | None = None,
+    *, train_names: dict[str, str] | None = None, clock=clock_time,
 ) -> Iterator[str]:
     journey = trip.journey
     names = platform_names or {}
@@ -45,8 +45,8 @@ def direction_steps(
                    f"{duration(first.departs - previous.arrives)} between trains.")
         train_label = train_names.get(train, train) if train_names else train
         yield (f"Board {train_label} at {names.get(first.from_stop, first.from_stop)} "
-               f"at {clock_time(first.departs)}. Get off at {names.get(last.to_stop, last.to_stop)} "
-               f"at {clock_time(last.arrives)}.")
+               f"at {clock(first.departs)}. Get off at {names.get(last.to_stop, last.to_stop)} "
+               f"at {clock(last.arrives)}.")
         previous = last
     if journey.exit:
         exit_walk = journey.exit

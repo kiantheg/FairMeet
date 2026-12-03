@@ -1,6 +1,6 @@
 # FairMeet
 
-FairMeet uses scheduled subway and walking times to help friends choose a meetup area. Run the examples with Python 3.10 or newer.
+FairMeet compares subway trips and walking times to help three friends choose a meetup area. The citywide planner can use current MTA train updates. Run the examples with Python 3.10 or newer.
 
 ## Try the citywide planner in a browser
 
@@ -15,15 +15,19 @@ Open the local link printed by Streamlit. The download command refreshes the ful
 
 | Test screen | What you can try |
 | --- | --- |
-| Citywide meetup | Choose three stations across the system. Compare scheduled commitments to the Grand Central clock and the Roscoe Conkling monument. Each trip starts at platform level and includes the modeled exit and final walk. |
-| Station trip | Choose two stations and an arrival deadline. Inspect train lines, transfer stations and times. Enable MTA predictions for a trip running now. |
+| Citywide meetup | Choose three starting stations and a meet-by time. Enable live updates to recalculate everyone’s trip to each public meeting point and see whether the recommended area changes. Each trip includes the modeled exit and final walk. |
+| Station trip | Choose two stations and an arrival deadline. Enable live updates to see which train you can catch, how the itinerary compares with the schedule, and whether you can still arrive on time. |
 | Door-to-door meetup | Enter three addresses, stations or landmarks near the Manhattan 6. This mode uses the bundled December 2 schedule and compares complete subway trips with direct street walks. |
 
 The citywide search includes Staten Island Railway. Trips across disconnected rail networks need another mode, such as a ferry. The station chooser lists lines and GTFS IDs because some stations share names and some complexes have multiple boarding areas. The router uses the MTA’s directed transfer links and minimum times. When a published link connects distinct platforms with a zero minimum, FairMeet allows two minutes to walk between them. Actual station walking times vary.
 
 **Try a transfer.** On December 3, 2026, with an arrival deadline of 6:30 p.m., the downloaded schedule let a rider leave Bedford Av in Brooklyn on the L at 6:13, arrive at Union Square at 6:19, board the 5 at 6:22:30, and reach the Grand Central–42 St platform at 6:26:30. A group meetup at the clock also needs time to exit and walk inside the terminal.
 
-**Live predictions.** The station-trip screen checks the MTA GTFS Realtime feed when you request it. FairMeet matches the line, service date, train run and directional stop, and checks how recently MTA updated the feed. Matched predictions appear beside the schedule. Skipped stops, cancelled trips and unavailable predictions have distinct labels. The trip choice and group rankings use the published timetable. [MTA real-time feeds](https://api.mta.info/) · [MTA subway GTFS Realtime reference](https://www.mta.info/document/134521)
+**Live planning.** On submission FairMeet checks the active MTA feed groups once, so all friends and candidate areas use the same updates. It matches updates to a scheduled line, run, service date and stop. A usable prediction can change a transfer, a skipped stop can rule out boarding or alighting there, and a cancelled train is removed from the search. Trips without a usable update keep their scheduled times. An itinerary can therefore include both predicted and scheduled legs. The app checks the feeds again on the next submission. [MTA real-time feeds](https://api.mta.info/) · [MTA subway GTFS Realtime reference](https://www.mta.info/document/134521)
+
+FairMeet handles explicit cancellations. A scheduled train omitted from an MTA replacement period remains eligible, and extra trains without a matching scheduled run are outside the search. Feed or train timestamps over one minute old fall back to the timetable. [MTA subway GTFS Realtime reference, pp. 2–5](https://www.mta.info/document/134521)
+
+**Replay the transfer boundary.** In the offline test, the L must reach the junction by 6:19:30 to catch the 6:22:30 train after a three-minute transfer. At 6:21, the rider can still reach the destination platform on the following train. Reaching the Grand Central clock takes another six minutes, so the group planner selects an earlier departure for that rider and ranks Madison Square Park first. Run the replay with `.venv/bin/python -m unittest discover -s tests -p test_live_meetup.py -v`.
 
 ## Plan from three starting locations
 
