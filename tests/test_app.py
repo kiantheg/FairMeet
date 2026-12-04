@@ -7,6 +7,7 @@ from unittest.mock import patch
 from zoneinfo import ZoneInfo
 
 from streamlit.testing.v1 import AppTest
+from trip_guide import show_trips
 
 from area_catalog import Area
 from city_walks import WalkRoute
@@ -55,7 +56,7 @@ class MeetupFormTest(unittest.TestCase):
                                 route_names={"R": "R"}, trip_routes={"train": "R"},
                                 trip_headsigns={}, trip_dates={"train": NOW.date()}, timetable=Timetable([train]))
 
-        def walks(network, points, catalog):
+        def walks(network, points, catalog, *, report):
             self.assertEqual(tuple(catalog), self.areas)
             areas = [MeetingArea(a.id, a.meeting_point, {"exit": 1} if a == self.areas[0] else {}) for a in catalog]
             riders = [Rider(f"Friend {i}", {"start": 2}, {self.areas[1].id: 14}) for i in range(1, len(points) + 1)]
@@ -127,6 +128,21 @@ class MeetupFormTest(unittest.TestCase):
         self.assertIn('data-rider="Friend 1"', first)
         self.assertIn('data-rider="Friend 3"', third)
         self.locate.assert_called_once_with("Shared apartment")
+        self.fetch.assert_called_once()
+
+    def test_directions_render_before_venue_lookup_and_an_empty_result_is_reused(self):
+        with patch("app.show_trips", wraps=show_trips) as directions:
+            def empty_listings(*args, **kwargs):
+                directions.assert_called_once()
+                return VenueSearch((), "", "The NYC venue directory is unavailable.")
+            self.search.side_effect = empty_listings
+            self.submit(["First", "Second"])
+        self.assertEqual(len(self.trip_cards()), 2)
+        self.assertIn("The NYC venue directory is unavailable.", self.app.caption.values)
+        self.app.button(key="pick-park").click().run()
+        self.assertFalse(self.app.exception)
+        self.assertEqual(len(self.trip_cards()), 2)
+        self.search.assert_called_once()
         self.fetch.assert_called_once()
 
     def test_switching_maps_reuses_the_snapshot_and_only_reveals_the_chosen_coordinate(self):

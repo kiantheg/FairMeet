@@ -8,7 +8,7 @@ from unittest.mock import patch
 from urllib.error import HTTPError, URLError
 
 from city_walks import (
-    Door, FERRY_COST, WalkRoute, _durations, _nearby, _public_durations, _public_walk,
+    Door, FERRY_COST, PUBLIC_MATRIX, WalkRoute, _durations, _exit_walks, _nearby, _public_exit_times, _public_walk,
     prepare_walks, public_venue_walk, station_door_links, walking_path,
 )
 from station_access import StationAccess
@@ -16,8 +16,59 @@ from station_access import StationAccess
 
 class AddressWalkingTest(unittest.TestCase):
     def setUp(self):
-        self.addCleanup(_public_durations.cache_clear)
-        _public_durations.cache_clear()
+        self.addCleanup(_public_exit_times.cache_clear)
+        _public_exit_times.cache_clear()
+
+    def test_overlapping_shortlists_reuse_public_walks_and_retry_failed_requests(self):
+        west, east = (40.71, -74.00), (40.72, -74.00)
+        areas = [SimpleNamespace(id=str(i), point=(40.71, -74.0 + .001 * i)) for i in range(8)]
+        doors = tuple(Door(label, point, ("A",), True, True) for label, point in (("West", west), ("East", east)))
+        def durations(sources, targets, url):
+            return {(west, target): 2 for target in targets}  # The east door is unreachable.
+        with patch("city_walks._nearby", return_value=doors), patch("city_walks._durations", side_effect=durations) as fetch:
+            first = _exit_walks(areas[:6], {}, "provider")
+            self.assertEqual(fetch.call_count, 1)
+            fetch.side_effect = ValueError("temporarily unavailable")
+            with self.assertRaises(ValueError):
+                _exit_walks(areas[2:], {}, "provider")
+            fetch.side_effect = durations
+            second = _exit_walks(areas[2:], {}, "provider")
+            self.assertEqual(fetch.call_count, 3)
+            self.assertEqual(set(fetch.call_args.args[1]), {a.point for a in areas[6:]})
+            self.assertEqual(second, {a.id: {"West": 2} for a in areas[2:]})
+            self.assertEqual(second["2"], first["2"])
+            _exit_walks(areas, {}, "provider")
+            self.assertEqual(fetch.call_count, 3)
+            _exit_walks(areas[:6], {}, "another provider")
+            self.assertEqual(fetch.call_count, 4)
+
+    def test_citywide_batches_fit_the_public_limit_and_respect_custom_providers(self):
+        areas = [SimpleNamespace(id=str(i), point=(40.70 + i * .01, -74.00)) for i in range(6)]
+
+        def nearby(point, *args, **kwargs):
+            return [Door(str(i), (point[0], point[1] + i * .0001), ("A",), True, True) for i in range(1, 9)]
+
+        def provider(url, *, sources, targets, verbose):
+            cells = len(sources) * len(targets)
+            requests.append(cells)
+            if cells > limit:
+                raise HTTPError(url, 400, "Too many pairs", {}, io.BytesIO(b'{"error_code":150}'))
+            return {"sources_to_targets": {"durations": [[60] * len(targets) for _ in sources]}}
+
+        with patch("city_walks._nearby", side_effect=nearby), patch("city_walks._pedestrian_request", side_effect=provider):
+            for url, limit in ((PUBLIC_MATRIX, 100), ("custom", 300), ("small custom", 48)):
+                with self.subTest(provider=url):
+                    requests, progress = [], []
+                    result = _exit_walks(areas, {}, url, report=progress.append)
+                    expected = {str(i): 1 for i in range(1, 9)}
+                    self.assertEqual(result, {a.id: expected for a in areas})
+                    self.assertIn("6 of 6", progress[-1])
+                    if url == PUBLIC_MATRIX:
+                        self.assertEqual(requests, [72, 72])
+                    elif limit == 300:
+                        self.assertEqual(requests, [288])
+                    else:
+                        self.assertLessEqual(requests[-1], limit)
 
     def test_real_door_permissions_sides_and_staten_island_terminal(self):
         platforms = {"636": ("636N", "636S"), "S31": ("S31N",), "stgeorge": ("stgeorge",)}
