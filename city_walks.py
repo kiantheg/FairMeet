@@ -23,6 +23,7 @@ from station_access import DoorLink
 Point = tuple[float, float]
 INVENTORY = Path(__file__).with_name("data") / "subway-entrances.csv"
 PUBLIC_MATRIX = "https://valhalla1.openstreetmap.de/sources_to_targets"
+PUBLIC_MATRIX_PAIRS = 100
 DIRECT_RADIUS_KM = 10
 FERRY_COST = 43_200  # Valhalla adds this to elapsed time when boarding a ferry.
 _request_lock = Lock()
@@ -262,35 +263,57 @@ def _walks_from(origin, points, url):
     return times
 
 
-# Only public station exits and meeting points use the shared cache.
-_public_durations = lru_cache(maxsize=128)(_durations)
+@lru_cache(maxsize=512)
+def _public_exit_times(url, point):
+    """Street-door minutes to one public meeting point, including unreachable pairs."""
+    return {}
 
 
-def _exit_walks(places, platforms, url, station_limit=4):
-    walks = {}
-    # Batch exit-to-meeting-point walks in the same matrix.
-    ordered = sorted(places, key=lambda p: (round(p.point[0], 2), p.point[1], p.id))
-    for start in range(0, len(ordered), 6):
-        batch = ordered[start:start + 6]
-        doors_by_id = {p.id: _nearby(p.point, platforms, entering=False, station_limit=station_limit)
-                       for p in batch}
-        sources = tuple(sorted({door.point for exits in doors_by_id.values() for door in exits}))
-        targets = tuple(sorted({p.point for p in batch}))
-        pairs = _public_durations(sources, targets, url) if sources else {}
-        for place in batch:
-            walks[place.id] = {door.name: pairs[door.point, place.point] for door in doors_by_id[place.id]
-                               if (door.point, place.point) in pairs}
-    return walks
+def _exit_batches(missing, url):
+    batch, sources = [], set()
+    for point, doors in missing:
+        # Valhalla counts every source × target cell, including other areas' exits.
+        cells = (len(batch) + 1) * len(sources.union(doors))
+        if batch and (len(batch) == 6 or (url == PUBLIC_MATRIX and cells > PUBLIC_MATRIX_PAIRS)):
+            yield batch, sorted(sources)
+            batch, sources = [], set()
+        batch.append((point, doors))
+        sources.update(doors)
+    if batch:
+        yield batch, sorted(sources)
 
 
-def prepare_walks(network, origins, places):
+def _exit_walks(places, platforms, url, station_limit=4, *, report=None):
+    exits = {p.id: _nearby(p.point, platforms, entering=False, station_limit=station_limit) for p in places}
+    times = {p.point: _public_exit_times(url, p.point) for p in places}
+    missing = []
+    for place in sorted(places, key=lambda p: (round(p.point[0], 2), p.point[1], p.id)):
+        doors = [d.point for d in exits[place.id] if d.point not in times[place.point]]
+        if doors:
+            missing.append((place.point, doors))
+    # Batch only missing pairs, even when a later search groups the same areas differently.
+    checked = len(places) - len(missing)
+    for batch, sources in _exit_batches(missing, url):
+        pairs = _durations(sources, sorted({point for point, _ in batch}), url)
+        for point, doors in batch:
+            times[point].update({door: pairs.get((door, point)) for door in doors})
+        if report:
+            checked += len(batch)
+            report(f"Checked station exits for {checked} of {len(places)} meeting points…")
+    return {p.id: {d.name: minutes for d in exits[p.id] if (minutes := times[p.point][d.point]) is not None}
+            for p in places}
+
+
+def prepare_walks(network, origins, places, *, report=None):
     """Private walks live for one submission. Only public exit-to-place walks are cached."""
     if not places:
         return [Rider(f"Friend {n}", {}) for n in range(1, len(origins) + 1)], []
     url = _matrix_url()
-    walks = _exit_walks(places, network.platforms, url)
+    walks = _exit_walks(places, network.platforms, url, report=report)
     missing = [p for p in places if not walks[p.id]]
     if missing and network.platforms:
+        if report:
+            report("Checking additional station exits…")
         walks.update(_exit_walks(missing, network.platforms, url, station_limit=12))
     areas = [MeetingArea(p.id, p.meeting_point, walks[p.id]) for p in places]
 
@@ -309,5 +332,7 @@ def prepare_walks(network, origins, places):
         direct = {place.id: times[place.point] for place in local if place.point in times}
         return access, direct
 
+    if report:
+        report("Checking walks from the starting locations…")
     riders = [Rider(f"Friend {n}", *from_origin(origin)) for n, origin in enumerate(origins, 1)]
     return riders, areas

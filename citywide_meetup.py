@@ -1,6 +1,6 @@
 """Find fair meetup areas, then look up businesses near their public meeting points."""
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field, replace
 from datetime import datetime
 from functools import cache
@@ -13,7 +13,7 @@ from live_planning import apply_updates
 from origin_lookup import resolve_origin
 from planner import AreaResult, plan_meetup
 from realtime import collect_updates, service_minutes
-from venues import NEARBY_RADIUS_KM, Venue, VenueSearch, discover_venues
+from venues import NEARBY_RADIUS_KM, Venue, discover_venues
 
 
 ROUTE_LIMIT = 48
@@ -62,7 +62,8 @@ def _candidates(areas, origins, network, now, meet_by):
     return nsmallest(ROUTE_LIMIT, areas, key=estimate)
 
 
-def address_meetup(addresses: Sequence[str], deadline: datetime, network: SubwayNetwork, *, kind="All") -> Meetup:
+def rank_addresses(addresses: Sequence[str], deadline: datetime, network: SubwayNetwork, *,
+                   report: Callable[[str], None] = lambda _: None) -> Meetup:
     if isinstance(addresses, str) or len(addresses) > 3 or not any(query.strip() for query in addresses):
         raise ValueError("Enter a starting address for one, two, or three friends.")
     if deadline.tzinfo is None:
@@ -73,6 +74,7 @@ def address_meetup(addresses: Sequence[str], deadline: datetime, network: Subway
     if meet_by < now:
         raise ValueError("The meetup time has passed. Choose a later time.")
 
+    report("Finding starting locations…")
     locate = cache(resolve_origin)
     origins = {}
     for number, query in enumerate(addresses, 1):
@@ -82,26 +84,39 @@ def address_meetup(addresses: Sequence[str], deadline: datetime, network: Subway
             except ValueError as error:
                 raise ValueError(f"Address {number}: {error}") from None
 
+    report("Comparing subway access across the city…")
     candidates = _candidates(meeting_areas(), tuple(origins.values()), network, now, meet_by)
-    riders, destinations = prepare_walks(network, tuple(origins.values()), candidates)
+    report(f"Checking walks to {len(candidates)} meeting points…")
+    riders, destinations = prepare_walks(network, tuple(origins.values()), candidates, report=report)
     riders = [replace(rider, name=name) for rider, name in zip(riders, origins)]
 
     # Read predictions after the street walks so the final routes use the newest snapshot.
+    report("Checking live MTA predictions…")
     updates = collect_updates(network.trip_routes, service_date, trip_dates=network.trip_dates)
     checked = datetime.now(deadline.tzinfo)
     if deadline.timestamp() < checked.timestamp():
         raise ValueError("The meetup time has passed. Choose a later time.")
     fresh = sum(feed.status == "fresh" for feed in updates.feeds.values())
+    report("Ranking routes by travel time and fairness…")
     live = apply_updates(network, updates.changes, not_before=service_minutes(checked.timestamp(), service_date))
     results = plan_meetup(live.network.timetable, riders, destinations, meet_by=meet_by)
     catalog = {area.id: area for area in candidates}
     areas = {r.area.name: catalog[r.area.name] for r in results}
-    search = (discover_venues(tuple(a.point for a in areas.values()), deadline, kind=kind)
-              if areas else VenueSearch((), ""))
+    return Meetup(results, checked, fresh, len(updates.feeds), frozenset(live.applied),
+                  areas, {}, {}, "", "", len(candidates), origins)
+
+
+def with_nearby_places(meetup: Meetup, deadline: datetime, *, kind="All") -> Meetup:
+    if not meetup.areas or meetup.nearby:
+        return meetup
+    search = discover_venues(tuple(a.point for a in meetup.areas.values()), deadline, kind=kind)
     venues = {v.id: v for v in search.venues}
     nearby = {}
-    for area in areas.values():
+    for area in meetup.areas.values():
         distances = sorted((km, v.id) for v in venues.values() if (km := _km(area.point, v.point)) <= NEARBY_RADIUS_KM)
         nearby[area.id] = tuple(venue_id for _, venue_id in distances)
-    return Meetup(results, checked, fresh, len(updates.feeds), frozenset(live.applied),
-                  areas, venues, nearby, search.source, search.notice, len(candidates), origins)
+    return replace(meetup, venues=venues, nearby=nearby, source=search.source, notice=search.notice)
+
+
+def address_meetup(addresses: Sequence[str], deadline: datetime, network: SubwayNetwork, *, kind="All") -> Meetup:
+    return with_nearby_places(rank_addresses(addresses, deadline, network), deadline, kind=kind)

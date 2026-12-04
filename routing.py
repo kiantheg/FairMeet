@@ -90,16 +90,18 @@ class Timetable:
                 raise ValueError("An inter-platform walk needs two distinct platforms and nonnegative minutes.")
             self._transfers.setdefault(source, {})[target] = minutes
 
-        events = []
+        events = defaultdict(list)
         runs = defaultdict(list)
         platforms = set()
         for connection in connections:
             runs[connection.trip_id].append(connection)
-            events.extend(self._ride_events(connection))
+            for event in self._ride_events(connection):
+                events[self._event_order(event)].append(event)
             platforms.update((connection.from_stop, connection.to_stop))
         self.runs = {tid: tuple(sorted(legs, key=lambda c: c.departs)) for tid, legs in runs.items()}
-        events.sort(key=self._event_order)
-        self._events = events
+        # Thousands of trains share clock times. Order those times once, retaining
+        # feed order within each group of simultaneous transfers or departures.
+        self._events = [event for time_and_phase in sorted(events) for event in events[time_and_phase]]
         self._station_access = StationAccess(door_links, platforms)
 
     @staticmethod

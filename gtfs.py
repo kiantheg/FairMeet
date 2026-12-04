@@ -1,20 +1,31 @@
 """Read scheduled subway journeys for selected routes from an MTA GTFS ZIP."""
 
 import csv
-from collections.abc import Iterable, Iterator
+from collections.abc import Collection, Iterable, Iterator
 from datetime import date
 from fractions import Fraction
 from functools import cache
 from io import TextIOWrapper
-from itertools import pairwise
+from itertools import pairwise, zip_longest
 from zipfile import ZipFile
 
 from routing import Connection
 
 
-def _rows(feed: ZipFile, name: str) -> Iterator[dict[str, str]]:
+def _rows(feed: ZipFile, name: str, *, trip_ids: Collection[str] | None = None) -> Iterator[dict[str, str]]:
     with feed.open(name) as raw, TextIOWrapper(raw, encoding="utf-8-sig", newline="") as text:
-        yield from csv.DictReader(text)
+        if trip_ids is None:
+            yield from csv.DictReader(text)
+            return
+        # Most stop times in the citywide feed belong to other service dates.
+        # Only allocate a row dictionary for trips needed by this timetable.
+        rows = csv.reader(text)
+        columns = next(rows, ())
+        if columns:
+            trip = columns.index("trip_id")
+            for row in rows:
+                if len(row) > trip and row[trip] in trip_ids:
+                    yield dict(zip_longest(columns, row))
 
 
 def _active_services(feed: ZipFile, service_date: date) -> set[str]:
@@ -69,12 +80,11 @@ def scheduled_connections(feed: ZipFile, trip_ids: Iterable[str]) -> list[Connec
     parse_time = cache(_service_minutes)
     # Store only the fields needed after sorting, even when the source contains
     # several hundred thousand stop times in arbitrary row order.
-    for row in _rows(feed, "stop_times.txt"):
-        calls = calls_by_trip.get(row["trip_id"])
-        if calls is not None:
-            calls.append((int(row["stop_sequence"]), row["stop_id"],
-                          row["arrival_time"], row["departure_time"],
-                          row.get("pickup_type", "") in ("", "0"), row.get("drop_off_type", "") in ("", "0")))
+    for row in _rows(feed, "stop_times.txt", trip_ids=calls_by_trip):
+        calls_by_trip[row["trip_id"]].append((
+            int(row["stop_sequence"]), row["stop_id"], row["arrival_time"], row["departure_time"],
+            row.get("pickup_type", "") in ("", "0"), row.get("drop_off_type", "") in ("", "0"),
+        ))
 
     connections = []
     for trip_id, calls in calls_by_trip.items():

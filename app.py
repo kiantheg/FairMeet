@@ -11,7 +11,7 @@ import streamlit as st
 
 from address_input import address_field
 from city_walks import _km, public_venue_walk
-from citywide_meetup import address_meetup
+from citywide_meetup import rank_addresses, with_nearby_places
 from citywide_transit import load_subway_network
 from route_map import show_city_map, show_route_map
 from service_time import duration
@@ -197,7 +197,7 @@ def browse_places(area, meetup, selected_walk):
 def show_results(meetup, network, deadline, refreshed):
     heading, actions = st.columns((4, 1), vertical_alignment="center")
     with heading:
-        st.html(f'<div class="fm-hero"><h1>Your meetup areas</h1>'
+        st.html(f'<div class="fm-hero fm-results-hero"><h1>Your meetup areas</h1>'
                 f'<p>Meet by {deadline:%A, %B} {deadline.day} at {deadline.strftime("%I:%M %p %Z").lstrip("0")}.</p></div>')
     actions.button("Plan another meetup", on_click=new_meetup)
     if meetup.fresh_feeds:
@@ -217,39 +217,28 @@ def show_results(meetup, network, deadline, refreshed):
     selected = st.session_state.get("selected_area", meetup.results[0].area.name)
     recommendations = [meetup.areas[r.area.name] for r in meetup.results]
     cards = st.columns(len(recommendations), gap="small")
+    listing_counts = {}
     for index, (column, result, area) in enumerate(zip(cards, meetup.results, recommendations)):
         active = area.id == selected
         with column.container(key="area-card-active" if active else f"area-card-{index}"):
             rank = "First pick" if index == 0 else "Longer alternative" if result.extra_over_benchmark else "Alternative"
             st.html(f'<div class="fm-area"><span class="fm-kind">{rank} · {escape(area.borough)}</span>'
                     f'<h2>{escape(area.name)}</h2><p>Meet at {escape(area.meeting_point)}</p></div>')
-            if len(result.trips) == 1:
-                st.write(f"**{duration(result.longest_commitment)}** commitment")
-            else:
-                st.write(f"**{duration(result.longest_commitment)}** longest commitment · "
-                         f"**{duration(result.gap_minutes)}** gap")
             if result.extra_over_benchmark:
                 st.caption(f"{duration(result.extra_over_benchmark)} more than the quickest group option.")
-            count = len(meetup.nearby[area.id])
-            st.caption(f"{count:,} nearby {'listing' if count == 1 else 'listings'}")
+            group = len(result.trips) > 1
+            longest = "Longest commitment" if group else "Commitment"
+            gap = f'<div><dt>Gap between friends</dt><dd>{duration(result.gap_minutes)}</dd></div>' if group else ""
+            st.html(f'<dl class="fm-area-times"><div><dt>{longest}</dt><dd>{duration(result.longest_commitment)}</dd></div>'
+                    f'{gap}</dl>')
+            listing_counts[area.id] = st.empty()
             st.button("Area selected" if active else "Explore area", key=f"pick-{area.id}", disabled=active,
                       on_click=select_area, args=(area.id,))
     st.caption(f"Compared routes to {meetup.routed_count} public meeting "
                f"{'point' if meetup.routed_count == 1 else 'points'}.")
     result = next(item for item in meetup.results if item.area.name == selected)
     area = meetup.areas[selected]
-    walks = checked_walks(area, meetup)
-    selected_walk = next(reversed(walks), None)
-    venue = meetup.venues.get(selected_walk)
-    route = walks.get(selected_walk)
     map_panel, browser = st.columns((1.4, 1), gap="large")
-    with browser, st.container(key="nearby-browser"):
-        show_walk_comparison(walks, meetup.venues, deadline)
-        nearby = browse_places(area, meetup, selected_walk)
-        if "Foursquare" in meetup.source:
-            st.caption("[Powered by Foursquare](https://foursquare.com/)")
-        if meetup.notice:
-            st.caption(meetup.notice)
     with map_panel:
         with st.container(key="map-panel"):
             st.html(f'<p class="fm-section">Meeting point · {escape(area.name)}</p>'
@@ -257,12 +246,35 @@ def show_results(meetup, network, deadline, refreshed):
             view = st.selectbox("Map view", ["Group map", *(t.name for t in result.trips)], key="private_view",
                                 format_func=lambda name: name if name == "Group map" else f"{name} · private route")
             private = view if view != "Group map" else None
-            show_route_map(network, result, area, nearby, recommendations=recommendations, private_rider=private,
-                           origins={private: meetup.origins[private]} if private else None,
-                           venue=venue, venue_walk=None if isinstance(route, str) else route)
+            map_slot = st.empty()
             st.caption("Showing this friend’s starting location." if private else
                        "Starting locations are hidden. Select a friend for their private route.")
         show_trips(result, meetup.results[0], network, deadline, meetup.updated_runs)
+
+    # Stream the ranked areas and their directions before waiting for venue providers.
+    if not meetup.nearby:
+        map_slot.caption("Loading the route map and nearby places…")
+        with browser, st.spinner("Finding food and coffee near the meeting points…"):
+            meetup = with_nearby_places(meetup, deadline)
+        st.session_state.saved_meetup = (meetup, network, deadline, refreshed)
+    for area_id, slot in listing_counts.items():
+        count = len(meetup.nearby[area_id])
+        slot.caption(f"{count:,} nearby {'listing' if count == 1 else 'listings'}")
+    walks = checked_walks(area, meetup)
+    selected_walk = next(reversed(walks), None)
+    venue = meetup.venues.get(selected_walk)
+    route = walks.get(selected_walk)
+    with browser, st.container(key="nearby-browser"):
+        show_walk_comparison(walks, meetup.venues, deadline)
+        nearby = browse_places(area, meetup, selected_walk)
+        if "Foursquare" in meetup.source:
+            st.caption("[Powered by Foursquare](https://foursquare.com/)")
+        if meetup.notice:
+            st.caption(meetup.notice)
+    with map_slot.container():
+        show_route_map(network, result, area, nearby, recommendations=recommendations, private_rider=private,
+                       origins={private: meetup.origins[private]} if private else None,
+                       venue=venue, venue_walk=None if isinstance(route, str) else route)
     st.caption("Station walking times are estimates. Ferries follow the NYC DOT schedule. "
                "Street walks by Valhalla · [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)")
 
@@ -298,31 +310,34 @@ def main():
             by = time_col.time_input("Meet by (NY time)", suggested.time().replace(second=0, microsecond=0),
                                      format="12h")
             submit = st.form_submit_button("Find meetup areas", type="primary", width="stretch")
-        st.caption("NYC GeoSearch suggests addresses as you type. Walking routes use your coordinates. "
-                   "Starting locations stay private in your meetup results.")
+        progress = st.empty()
+        st.caption("Starting addresses are used to calculate walks. The group map hides everyone's starting location.")
     with map_panel, st.container(key="map-panel"):
         st.html('<h2 class="fm-panel-title" id="meetup-map">City map</h2>')
         show_city_map()
-        st.html('<p class="fm-note fm-key">Explore the city. Your routes and nearby venues will appear here.</p>')
     if not submit:
         return
     if not any(address.strip() for address in addresses):
-        st.error("Enter at least one starting address.")
+        progress.error("Enter at least one starting address.")
         return
     deadline = datetime.combine(day, by, NYC)
     if datetime.fromtimestamp(deadline.timestamp(), NYC) != deadline:
-        st.error("Choose a time that exists on this date in New York.")
+        progress.error("Choose a time that exists on this date in New York.")
         return
     if deadline.timestamp() <= now.timestamp():
-        st.error("Choose a meetup time later than now.")
+        progress.error("Choose a meetup time later than now.")
         return
+
+    def report(label):
+        progress.html(f'<div class="fm-search-status" role="status">{escape(label)}</div>')
+
     try:
-        with st.spinner("Comparing meetup areas with walking routes and MTA predictions…"):
-            refreshed = ensure_schedule(SUBWAY_FEED)
-            network = city_schedule(day, day > now.date() or now.hour < 4, SUBWAY_FEED.stat().st_mtime_ns)
-            meetup = address_meetup(addresses, deadline, network)
+        report("Loading the subway timetable…")
+        refreshed = ensure_schedule(SUBWAY_FEED)
+        network = city_schedule(day, day > now.date() or now.hour < 4, SUBWAY_FEED.stat().st_mtime_ns)
+        meetup = rank_addresses(addresses, deadline, network, report=report)
     except (OSError, BadZipFile, ValueError) as error:
-        st.error(str(error))
+        progress.error(str(error))
         return
     # Keep the submission only in this browser session as the map selection changes.
     st.session_state.saved_meetup = (meetup, network, deadline, refreshed)

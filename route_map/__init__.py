@@ -17,7 +17,7 @@ def _component():
     # Leaflet's bundled CommonJS distribution can be scoped to the component module.
     leaflet = (_ASSETS / "vendor/leaflet.js").read_text().split("//# sourceMappingURL=")[0]
     js = ("const L = {}; {const exports = L, module = {exports};\n" + leaflet + "\n}\nL.noConflict();\n"
-          + "const atlas = " + (_ASSETS / "atlas.json").read_text() + ";\n" + (_ASSETS / "map.js").read_text())
+          + (_ASSETS / "map.js").read_text())
     css = (_ASSETS / "vendor/leaflet.css").read_text() + "\n" + (_ASSETS / "map.css").read_text()
     return st.components.v2.component("fairmeet_route_map", js=js, css=css,
                                       html='<div class="atlas"><div class="map" role="region"></div></div>')

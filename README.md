@@ -27,11 +27,13 @@ To see ratings inside the app, set either or both environment variables in the s
 | `YELP_API_KEY` | Yelp stars out of five, review counts, business links, and a search for places open at the meetup time. [Yelp Places Search](https://docs.developer.yelp.com/reference/v3_business_search) |
 | `FOURSQUARE_API_KEY` | Foursquare scores out of ten and rating counts. These fields require Places Premium access. [Foursquare Places response fields](https://docs.foursquare.com/fsq-developers-places/reference/response-fields) |
 
-After ranking the areas, FairMeet searches around each recommended public meeting point. It includes businesses within 1 km straight-line distance. Matching businesses can show scores from both services on their original scales. Areas without rated results use nearby NYC Health listings when available. A venue service outage leaves the routes available.
+The area comparison and rider directions appear as soon as ranking finishes. Nearby listings load automatically around each recommended public meeting point and include businesses within 1 km straight-line distance. Matching businesses can show scores from both services on their original scales. Areas without rated results use nearby NYC Health listings when available. A venue service outage leaves the routes available.
 
 ## How an area wins
 
 The included catalog covers 287 named areas across the five boroughs. Each has a street-level meeting point, either a WalkNYC wayfinding sign or an addressed public bench near a NYC Planning neighborhood label. A preliminary estimate uses scheduled trains and approximate walks to shortlist up to 48 areas. For these it calculates pedestrian-network walking times and checks current MTA predictions. The shortlist limits the time spent on detailed routes, so a better area outside it is possible.
+
+During a search the form shows which step is running and how many meeting points have had their station exits checked. FairMeet groups public exit walks within the public walking service’s 100-pair request limit. Overlapping searches reuse those walks while the app is running. Each submission calculates the private starting walks and checks the MTA feeds again.
 
 For a group, the smallest longest commitment among the fully routed areas sets the benchmark. Among areas within five minutes of it, the smallest gap between friends wins. Equal gaps favor the shorter longest commitment. For a solo rider, the three shortest trips win. Commitment includes travel and the time between arriving early and meeting up. Restaurant ratings appear in the venue browser and do not affect the group’s travel times.
 

@@ -95,6 +95,15 @@ class SubwayFeedTest(unittest.TestCase):
         self.assertIsNone(schedule.arrive_by(meet_by=19 * 60 + 2, **endpoints))
         self.assertIsNotNone(schedule.arrive_by(meet_by=19 * 60 + Fraction(5, 2), **endpoints))
 
+    def test_filtered_stop_times_respect_column_order_and_quoted_fields(self):
+        self.tables["stop_times.txt"] = (
+            "stop_id,stop_sequence,arrival_time,departure_time,note,trip_id\n"
+            'A,1,19:00:00,19:00:00,"two, parts",extra-run\n\n'
+            "B,2,19:02:00,19:02:00,,extra-run\n"
+            "A,1,unused,unused,,old\n"
+        )
+        self.assertEqual(self.load(), [Connection("extra-run", "A", "B", 1140, 1142)])
+
     def test_cross_midnight_transfer_uses_runs_from_two_service_dates(self):
         # Yesterday's train reaches B at 00:02. Today's first train leaves at
         # 00:04. Both service days reuse the same static GTFS run IDs.

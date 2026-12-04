@@ -16,8 +16,23 @@ function element(tag, content, cls) {
     return node;
 }
 
-// The atlas carries the route_id and color from the MTA GTFS routes table.
-const lineColors = new Map(atlas.lines.map(([id,color]) => [id,color]));
+// Only this public, immutable geography is shared between map instances on the page.
+let atlasRequest;
+const lineColors = new Map();
+function loadAtlas() {
+    if (!atlasRequest) {
+        atlasRequest = fetch(new URL("app/static/atlas.json",document.baseURI)).then(async response => {
+            if (!response.ok) throw Error("NYC atlas unavailable");
+            const atlas = await response.json();
+            for (const [id,color] of atlas.lines) lineColors.set(id,color);
+            return atlas;
+        }).catch(() => {
+            atlasRequest = null;
+            return null;
+        });
+    }
+    return atlasRequest;
+}
 function serviceBullet(record) {
     const badge = element("b",record.bullet,"service-bullet");
     const color = record.color ? "#" + record.color : lineColors.get(record.service) || "#465665";
@@ -57,7 +72,8 @@ function popup(record) {
     return body;
 }
 
-function paintAtlas(map) {
+function paintAtlas(map, atlas, overview) {
+    if (!atlas) return;
     const base = L.canvas({pane:"atlasBase", padding:.3});
     const background = {renderer:base, interactive:false, stroke:false, fillOpacity:1};
     L.polygon(atlas.land.map(ring => [ring]), {...background, fillColor:"#ecebe1"}).addTo(map);
@@ -66,6 +82,7 @@ function paintAtlas(map) {
     L.polygon(atlas.water, {...background, fillColor:"#c5e0e3"}).addTo(map);
     L.polyline(atlas.roads, {renderer:base, interactive:false, color:"#d6cfc0", weight:1, opacity:.77}).addTo(map);
 
+    if (!overview) return;
     const transit = L.layerGroup();
     const tracks = L.canvas({pane:"atlasTracks", padding:.3}).addTo(map);
     for (const [route, color, points] of atlas.lines) {
@@ -195,15 +212,19 @@ function drawResults(map, data) {
     }
 }
 
-export default function routeMap({parentElement, data}) {
+export default async function routeMap({parentElement, data}) {
     const canvas = parentElement.querySelector(".map");
     // Streamlit can update data on an existing component before it calls unmount cleanup.
     canvas.disposeMap?.();
+    const render = Symbol();
+    canvas.pendingRender = render;
+    const atlas = await loadAtlas();
+    if (canvas.pendingRender !== render || !canvas.isConnected) return;
     canvas.dataset.overview = Boolean(data.overview);
     canvas.setAttribute("aria-label",data.overview ? "Interactive NYC subway map" : "Interactive meetup and route map");
     const view = JSON.stringify([data.area, data.private]);
     const venueId = data.onward?.id || "";
-    const modes = data.overview ? ["Subway","Streets"] : ["Routes","Nearby"];
+    const modes = data.overview ? (atlas ? ["Subway","Streets"] : ["Streets"]) : ["Routes","Nearby"];
     const venueMode = data.onward?.points ? "Venue walk" : "Selected place";
     if (venueId) modes.push(venueMode);
     let mode = modes[0];
@@ -223,7 +244,7 @@ export default function routeMap({parentElement, data}) {
     }
     map.attributionControl.setPrefix(false);
     map.attributionControl.addAttribution('<a href="https://www.mta.info/developers" target="_blank" rel="noopener">MTA</a> · <a href="https://opendata.cityofnewyork.us/" target="_blank" rel="noopener">NYC</a> · <a href="https://www.census.gov/geographies/mapping-files.html" target="_blank" rel="noopener">US Census</a>');
-    const {transit, stations, names} = paintAtlas(map);
+    const overviewLayers = paintAtlas(map,atlas,data.overview);
     const streets = L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
         pane:"atlasTiles", maxZoom:19, referrerPolicy:"strict-origin-when-cross-origin",
         attribution:'© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>',
@@ -233,9 +254,11 @@ export default function routeMap({parentElement, data}) {
     const serviceLayer = () => {
         const streetView = mode !== "Subway";
         toggle(streets,streetView);
-        toggle(transit,!streetView);
-        toggle(names,!streetView);
-        toggle(stations,!streetView && map.getZoom()>=11.5);
+        if (overviewLayers) {
+            toggle(overviewLayers.transit,!streetView);
+            toggle(overviewLayers.names,!streetView);
+            toggle(overviewLayers.stations,!streetView && map.getZoom()>=11.5);
+        }
     };
     if (data.overview) {
         map.setView([40.733,-73.965],canvas.clientWidth<480?11.25:11.5);
